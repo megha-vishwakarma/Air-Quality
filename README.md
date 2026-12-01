@@ -107,7 +107,7 @@ airwatch/
 Inside `index.html` the script is organised into: constants (AQI levels, CPCB breakpoints, cities) → pure helpers (AQI, geometry, analysis) → storage → data layer (`Geo`, `Air`) → views (Dashboard, Map, Tools, Complaints, Analytics, Admin). Pure functions are exposed as `window.AirWatchCore` for testing.
 
 ---
-
+<!--
 ## 🛠️ Customising
 
 - **Add a city:** append an entry to the `CITIES` array (`id`, `name`, `q` search query, `lat`, `lon`, `sim` fallback PM2.5).
@@ -132,4 +132,4 @@ MIT — add a `LICENSE` file before publishing.
 ## 🙏 Acknowledgements
 [Open-Meteo](https://open-meteo.com/) · [OpenStreetMap](https://www.openstreetmap.org/) contributors · [Leaflet](https://leafletjs.com/) · [aqi.in](https://www.aqi.in/) for the AQI scale reference
 
-*Air quality information is for awareness only and is not medical advice.*
+*Air quality information is for awareness only and is not medical advice.*  -->
