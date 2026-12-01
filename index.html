@@ -1,0 +1,2127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-e4proDcQyez9KNplwMZoTEndwYBn9dmFYcXbilrA/UI=' https://unpkg.com; style-src 'unsafe-inline' https://unpkg.com; img-src 'self' data: blob: https://tile.openstreetmap.org https://unpkg.com; connect-src https://air-quality-api.open-meteo.com https://nominatim.openstreetmap.org; object-src 'none'; base-uri 'none'; form-action 'none'" />
+<meta name="referrer" content="strict-origin-when-cross-origin" />
+<meta name="description" content="AirWatch — live urban air quality: real city outlines, AQI map with time-travel, personal exposure tools, what-if simulator, community reports." />
+<meta name="theme-color" content="#0b5ed7" />
+<title>AirWatch — Breathe Cleaner, Live Greener</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+<style>
+  :root {
+    --bg:#f4f7fb; --surface:#ffffff; --surface-2:#f8fafc; --text:#1c2430; --text-muted:#52606d; --border:#dde5ee;
+    --accent:#0b5ed7; --accent-hover:#0a53be; --focus:#ffab00; --shadow:0 4px 18px rgba(15,30,60,.08); --radius:16px;
+    --good:#1f7a3d; --moderate:#9a6f00; --poor:#c2410c; --unhealthy:#b91c1c; --severe:#7e22ce; --hazardous:#7f1d1d;
+    --transition:.3s ease;
+  }
+  [data-theme="dark"] {
+    --bg:#0b0f14; --surface:#151b23; --surface-2:#1c242e; --text:#e8eef5; --text-muted:#a3b0bd; --border:#2a3644;
+    --accent:#5aa9ff; --accent-hover:#7bbcff; --focus:#ffd166; --shadow:0 4px 18px rgba(0,0,0,.55);
+    --good:#16a34a; --moderate:#b8860b; --poor:#ea580c; --unhealthy:#dc2626; --severe:#9333ea; --hazardous:#991b1b;
+  }
+  *,*::before,*::after { box-sizing:border-box; margin:0; padding:0; }
+  html { scroll-behavior:smooth; }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior:auto; }
+    *,*::before,*::after { animation-duration:.01ms !important; transition-duration:.01ms !important; }
+  }
+  body { font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; background:var(--bg); color:var(--text); line-height:1.55; min-height:100vh; padding-bottom:40px; transition:background var(--transition),color var(--transition); }
+  :focus-visible { outline:3px solid var(--focus); outline-offset:2px; border-radius:6px; }
+  .skip-link { position:absolute; left:-9999px; top:8px; z-index:999; background:var(--accent); color:#fff; padding:10px 16px; border-radius:8px; text-decoration:none; font-weight:600; }
+  .skip-link:focus { left:8px; }
+  .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+  .hp { position:absolute; left:-9999px; width:1px; height:1px; opacity:0; }
+
+  header { position:sticky; top:0; z-index:1200; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 20px; background:var(--surface); border-bottom:1px solid var(--border); flex-wrap:wrap; }
+  .brand { display:flex; align-items:center; gap:10px; font-weight:700; font-size:1.1rem; }
+  .brand .logo { width:36px; height:36px; border-radius:10px; background:linear-gradient(135deg,var(--accent),#34d399); display:grid; place-items:center; color:#fff; font-size:19px; flex-shrink:0; }
+  .brand .tagline { font-size:.75rem; font-weight:400; color:var(--text-muted); }
+  .header-controls { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .location-select,.theme-toggle,.search-input { min-height:44px; padding:8px 14px; background:var(--surface-2); color:var(--text); border:1px solid var(--border); border-radius:999px; font-size:.9rem; font-weight:600; font-family:inherit; }
+  .location-select,.theme-toggle { cursor:pointer; }
+  .search-input { font-weight:400; width:190px; max-width:100%; }
+  .search-form { display:flex; gap:6px; }
+  .location-select:hover,.theme-toggle:hover { border-color:var(--accent); }
+  .theme-toggle { display:inline-flex; align-items:center; gap:10px; }
+  .theme-toggle .track { width:42px; height:22px; border-radius:999px; background:var(--border); position:relative; flex-shrink:0; transition:background .3s; }
+  .theme-toggle .thumb { width:16px; height:16px; border-radius:50%; background:#fff; position:absolute; top:3px; left:3px; transition:transform .3s; box-shadow:0 1px 3px rgba(0,0,0,.35); }
+  [data-theme="dark"] .theme-toggle .track { background:var(--accent); }
+  [data-theme="dark"] .theme-toggle .thumb { transform:translateX(20px); }
+
+  nav.tabs { display:flex; gap:6px; overflow-x:auto; background:var(--surface); border-bottom:1px solid var(--border); padding:8px 16px; position:sticky; top:68px; z-index:1100; }
+  .tab { padding:10px 16px; border-radius:999px; border:1px solid transparent; background:transparent; color:var(--text-muted); font-size:.88rem; font-weight:600; cursor:pointer; white-space:nowrap; min-height:40px; font-family:inherit; transition:all .2s; }
+  .tab:hover { background:var(--surface-2); color:var(--text); }
+  .tab[aria-selected="true"] { background:var(--accent); color:#fff; }
+
+  main { max-width:1150px; margin:0 auto; padding:24px 16px; }
+  .panel[hidden] { display:none; }
+  .section-title { font-size:1.2rem; font-weight:700; margin:24px 0 12px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .section-title:first-child { margin-top:0; }
+  .lead { color:var(--text-muted); margin-bottom:16px; font-size:.92rem; }
+  .grid { display:grid; gap:16px; }
+  .grid-auto { grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); }
+  .grid-2 { grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); }
+  .card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:20px; box-shadow:var(--shadow); transition:background var(--transition),border-color var(--transition); }
+  .card h3 { font-size:1.05rem; margin-bottom:10px; }
+  .muted { color:var(--text-muted); font-size:.88rem; }
+  .notice { padding:12px 16px; border-radius:12px; margin-bottom:14px; font-size:.9rem; border:1px solid var(--border); background:var(--surface-2); border-left:4px solid var(--moderate); }
+  .notice.err { border-left-color:var(--unhealthy); }
+  .notice.ok { border-left-color:var(--good); }
+  .banner { background:var(--accent); color:#fff; padding:10px 20px; font-weight:600; font-size:.9rem; text-align:center; }
+  .banner[hidden] { display:none; }
+
+  .hero { display:grid; grid-template-columns:1.1fr 1fr; gap:22px; align-items:center; }
+  @media (max-width:720px) { .hero { grid-template-columns:1fr; } }
+  .aqi-row { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  .aqi-value { font-size:clamp(3rem,10vw,4.6rem); font-weight:800; line-height:1; font-variant-numeric:tabular-nums; }
+  .aqi-label { font-size:1.05rem; font-weight:600; margin-top:6px; }
+  .aqi-meta { color:var(--text-muted); font-size:.88rem; margin-top:6px; }
+  .aqi-badge,.chip { display:inline-block; padding:6px 16px; border-radius:999px; color:#fff; font-weight:700; font-size:.85rem; }
+  .chip { background:var(--surface-2); color:var(--text); border:1px solid var(--border); padding:5px 12px; font-size:.8rem; }
+  .chips { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; align-items:center; }
+  .hero-actions { display:flex; gap:8px; margin-top:14px; flex-wrap:wrap; }
+  .source-badge { font-size:.72rem; font-weight:700; padding:4px 10px; border-radius:999px; border:1px solid var(--border); background:var(--surface-2); }
+  .source-badge.live { color:var(--good); border-color:var(--good); }
+  .source-badge.sim { color:var(--poor); border-color:var(--poor); }
+  .advice { padding:16px 18px; border-radius:12px; background:var(--surface-2); border-left:4px solid var(--accent); font-size:.95rem; }
+  .advice strong { display:block; margin-bottom:4px; }
+  .advice ul { margin:8px 0 0 18px; }
+  .facts { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-top:12px; }
+  .fact { background:var(--surface-2); border-radius:12px; padding:10px 12px; border:1px solid var(--border); }
+  .fact .k { font-size:.72rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:.04em; }
+  .fact .v { font-weight:800; font-size:1.05rem; margin-top:2px; }
+  .fact .s { font-size:.75rem; color:var(--text-muted); }
+
+  .station { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  button.station { width:100%; text-align:left; font:inherit; color:inherit; cursor:pointer; }
+  button.station:hover { border-color:var(--accent); }
+  .station .name { font-weight:600; }
+  .station .sub { color:var(--text-muted); font-size:.82rem; margin-top:2px; }
+  .pill { padding:6px 14px; border-radius:999px; color:#fff; font-weight:700; font-size:.82rem; white-space:nowrap; flex-shrink:0; }
+
+  .chart-wrap { position:relative; }
+  canvas#forecastChart { width:100%; height:270px; display:block; touch-action:pan-y; }
+  .legend { display:flex; gap:12px 20px; margin-top:12px; font-size:.82rem; color:var(--text-muted); flex-wrap:wrap; }
+  .legend span { display:flex; align-items:center; gap:6px; }
+  .dot { width:12px; height:12px; border-radius:3px; display:inline-block; flex-shrink:0; }
+  table.data { width:100%; border-collapse:collapse; font-size:.88rem; margin-top:10px; }
+  table.data th,table.data td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--border); }
+  details.tbl summary { cursor:pointer; color:var(--accent); font-size:.85rem; margin-top:10px; }
+
+  .pollutant { text-align:center; }
+  .pollutant .val { font-size:1.7rem; font-weight:800; margin-top:4px; font-variant-numeric:tabular-nums; }
+  .pollutant .unit,.pollutant .lbl { font-size:.8rem; color:var(--text-muted); }
+  .who-bar { height:8px; border-radius:999px; background:var(--surface-2); border:1px solid var(--border); margin-top:8px; overflow:hidden; }
+  .who-fill { height:100%; border-radius:999px; }
+  .pollutant .who { font-size:.75rem; color:var(--text-muted); margin-top:4px; }
+  .pollutant.dom { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent) inset; }
+
+  .alert-row { display:flex; align-items:flex-start; gap:12px; padding:12px 0; border-bottom:1px solid var(--border); }
+  .alert-row:last-child { border-bottom:none; }
+  .alert-icon { font-size:1.3rem; flex-shrink:0; }
+  .alert-text strong { display:block; }
+  .alert-text p { font-size:.88rem; color:var(--text-muted); margin-top:2px; }
+  .alert-settings { display:grid; gap:12px; margin-top:14px; padding-top:14px; border-top:1px solid var(--border); }
+  .setting { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+  .switch { position:relative; width:48px; height:28px; flex-shrink:0; }
+  .switch input { opacity:0; width:100%; height:100%; position:absolute; inset:0; margin:0; cursor:pointer; z-index:1; }
+  .slider { position:absolute; inset:0; background:var(--border); border-radius:999px; transition:background .3s; }
+  .slider::before { content:""; position:absolute; width:20px; height:20px; left:4px; top:4px; background:#fff; border-radius:50%; transition:transform .3s; box-shadow:0 1px 3px rgba(0,0,0,.35); }
+  .switch input:checked + .slider { background:var(--accent); }
+  .switch input:checked + .slider::before { transform:translateX(20px); }
+  .switch input:focus-visible + .slider { outline:3px solid var(--focus); outline-offset:2px; }
+
+  /* Map */
+  .map-toolbar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
+  .map-toolbar input[type=range] { flex:1; min-width:160px; }
+  .map-toolbar output { font-weight:700; font-size:.88rem; min-width:130px; }
+  #leafletMap,#pickMap { width:100%; border-radius:12px; border:1px solid var(--border); z-index:0; }
+  #leafletMap { height:min(68vh,560px); min-height:380px; }
+  #pickMap { height:240px; }
+  .leaflet-container { font-family:inherit; background:var(--surface-2); }
+  [data-theme="dark"] .leaflet-tile-pane { filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9); }
+  .leaflet-popup-content-wrapper,.leaflet-popup-tip { background:var(--surface); color:var(--text); }
+  .aqi-pin-wrap { background:transparent; border:0; }
+  .aqi-pin { width:38px; height:38px; border-radius:50%; border:3px solid #fff; color:#fff; font-weight:800; font-size:13px; display:grid; place-items:center; box-shadow:0 2px 8px rgba(0,0,0,.4); }
+  .pop h4 { margin-bottom:4px; font-size:.95rem; }
+  .pop p { margin:2px 0; font-size:.82rem; }
+  .map-legend { display:flex; gap:12px; margin-top:12px; flex-wrap:wrap; font-size:.8rem; color:var(--text-muted); }
+  .map-legend span { display:flex; align-items:center; gap:5px; }
+  .map-note { font-size:.78rem; color:var(--text-muted); margin-top:8px; }
+  .fallback-map { width:100%; height:auto; border-radius:12px; background:var(--surface-2); border:1px solid var(--border); }
+  ul.insights { list-style:none; display:grid; gap:10px; }
+  ul.insights li { display:flex; gap:10px; font-size:.92rem; }
+  ul.insights .ic { flex-shrink:0; }
+
+  /* Forms */
+  .form-row { display:flex; flex-direction:column; gap:6px; margin-bottom:14px; }
+  .form-row label,.form-label { font-size:.88rem; font-weight:600; }
+  .form-row input:not([type=checkbox]):not([type=range]),.form-row select,.form-row textarea { min-height:44px; padding:10px 14px; background:var(--surface-2); color:var(--text); border:1px solid var(--border); border-radius:10px; font-size:.92rem; font-family:inherit; width:100%; }
+  .form-row textarea { min-height:90px; resize:vertical; }
+  .form-row input:focus,.form-row select:focus,.form-row textarea:focus { border-color:var(--accent); }
+  .row-2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .check { display:flex; align-items:center; gap:10px; padding:6px 0; font-size:.92rem; cursor:pointer; min-height:36px; }
+  .check input { width:20px; height:20px; accent-color:var(--accent); flex-shrink:0; }
+  .btn-primary { background:var(--accent); color:#fff; border:none; padding:12px 24px; border-radius:10px; font-size:.95rem; font-weight:700; cursor:pointer; min-height:44px; font-family:inherit; transition:background .2s; }
+  .btn-primary:hover { background:var(--accent-hover); }
+  .btn-secondary { background:var(--surface-2); color:var(--text); border:1px solid var(--border); padding:10px 18px; border-radius:10px; font-size:.88rem; font-weight:600; cursor:pointer; min-height:40px; font-family:inherit; }
+  .btn-secondary:hover { border-color:var(--accent); }
+  .btn-danger { background:var(--unhealthy); color:#fff; border:none; }
+  .btn-small { min-height:32px; padding:6px 12px; font-size:.8rem; }
+  .field-error { color:var(--unhealthy); font-size:.82rem; min-height:1.1em; }
+
+  .complaint-item { display:flex; gap:12px; align-items:flex-start; padding:14px 0; border-bottom:1px solid var(--border); }
+  .complaint-item:last-child { border-bottom:none; }
+  .complaint-icon { font-size:1.6rem; flex-shrink:0; }
+  .complaint-body { flex:1; min-width:0; overflow-wrap:anywhere; }
+  .complaint-body strong { display:block; }
+  .complaint-body p { font-size:.88rem; color:var(--text-muted); margin-top:4px; }
+  .complaint-meta { display:flex; gap:8px; align-items:center; margin-top:8px; flex-wrap:wrap; }
+  .status-badge { padding:3px 10px; border-radius:999px; font-size:.72rem; font-weight:700; }
+  .status-pending { background:#fef3c7; color:#92400e; }
+  .status-progress { background:#dbeafe; color:#1e40af; }
+  .status-resolved { background:#d1fae5; color:#065f46; }
+  [data-theme="dark"] .status-pending { background:#78350f; color:#fde68a; }
+  [data-theme="dark"] .status-progress { background:#1e3a8a; color:#bfdbfe; }
+  [data-theme="dark"] .status-resolved { background:#064e3b; color:#a7f3d0; }
+  .complaint-time { font-size:.75rem; color:var(--text-muted); }
+  .list-controls { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:8px; }
+  .list-controls select { min-height:36px; padding:4px 10px; background:var(--surface-2); color:var(--text); border:1px solid var(--border); border-radius:8px; font-family:inherit; }
+
+  .stat-card { text-align:center; }
+  .stat-card .big { font-size:2.1rem; font-weight:800; color:var(--accent); line-height:1.1; }
+  .stat-card .cap { font-size:.85rem; color:var(--text-muted); margin-top:6px; }
+  .bar-row { display:flex; align-items:center; gap:12px; margin:10px 0; }
+  .bar-label { flex:0 0 130px; font-size:.85rem; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  @media (max-width:500px) { .bar-label { flex:0 0 90px; font-size:.78rem; } }
+  .bar-track { flex:1; height:20px; background:var(--surface-2); border-radius:999px; overflow:hidden; border:1px solid var(--border); }
+  .bar-fill { height:100%; border-radius:999px; transition:width .6s ease; }
+  .bar-value { flex:0 0 56px; text-align:right; font-size:.85rem; font-weight:700; font-variant-numeric:tabular-nums; }
+  button.bar-row { width:100%; background:none; border:none; color:inherit; font:inherit; cursor:pointer; text-align:left; padding:0; }
+  button.bar-row:hover .bar-label { color:var(--accent); }
+  .hot-zone { display:flex; align-items:center; gap:12px; padding:10px 0; border-bottom:1px solid var(--border); }
+  .hot-zone:last-child { border-bottom:none; }
+  .rank { width:28px; height:28px; border-radius:50%; background:var(--accent); color:#fff; display:grid; place-items:center; font-size:.8rem; font-weight:800; flex-shrink:0; }
+  .hot-zone .info { flex:1; min-width:0; }
+  .hot-zone .info strong { display:block; font-size:.92rem; }
+  .hot-zone .info small { color:var(--text-muted); font-size:.78rem; }
+  .svg-chart { width:100%; height:auto; display:block; }
+
+  .win { display:flex; align-items:center; gap:12px; padding:12px; border-radius:12px; background:var(--surface-2); border:1px solid var(--border); margin-top:10px; flex-wrap:wrap; }
+  .win.best { border-color:var(--good); box-shadow:0 0 0 2px var(--good) inset; }
+  .win.worst { border-color:var(--unhealthy); }
+  .win .t { font-weight:700; flex:1; min-width:150px; }
+  .win .t small { display:block; font-weight:400; color:var(--text-muted); font-size:.78rem; }
+  .big-result { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:12px; text-align:center; margin-top:12px; }
+  .big-result .n { font-size:2.2rem; font-weight:800; line-height:1; }
+  .big-result .arrow { font-size:1.6rem; color:var(--text-muted); }
+  input[type=range] { accent-color:var(--accent); width:100%; min-height:24px; }
+  .slider-row { margin-bottom:12px; }
+  .slider-row .top { display:flex; justify-content:space-between; font-size:.88rem; font-weight:600; }
+
+  .edu-item { padding:14px 0; border-bottom:1px solid var(--border); }
+  .edu-item:last-child { border-bottom:none; }
+  .edu-item h3 { font-size:1rem; margin-bottom:6px; }
+  .edu-item p { font-size:.9rem; color:var(--text-muted); }
+  .aqi-scale { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  .aqi-scale > div { flex:1; min-width:96px; padding:10px; border-radius:10px; text-align:center; color:#fff; }
+  .aqi-scale .lbl { font-size:.78rem; font-weight:700; }
+  .aqi-scale .rng { font-size:.72rem; opacity:.9; margin-top:2px; }
+  .pollutant-card .icon { font-size:1.6rem; }
+  .pollutant-card h4 { margin:6px 0 4px; font-size:1rem; }
+  .pollutant-card p { font-size:.85rem; color:var(--text-muted); }
+  .faq-item { padding:12px 0; border-bottom:1px solid var(--border); }
+  .faq-item:last-child { border-bottom:none; }
+  .faq-item summary { cursor:pointer; font-weight:600; font-size:.95rem; padding:4px 0; }
+  .faq-item p { padding:8px 0 4px; font-size:.88rem; color:var(--text-muted); }
+  .eco-tip { display:flex; gap:12px; align-items:flex-start; padding:8px 0; }
+  .eco-tip .icon { font-size:1.4rem; flex-shrink:0; }
+  .eco-tip p { font-size:.92rem; }
+  .eco-tip strong { display:block; margin-bottom:2px; }
+  .impact-bar { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:12px; margin-top:12px; }
+  .impact-item { background:var(--surface-2); border-radius:12px; padding:12px; text-align:center; }
+  .impact-item .num { font-size:1.5rem; font-weight:800; color:var(--accent); }
+  .impact-item .cap { font-size:.78rem; color:var(--text-muted); }
+
+  .toast { position:fixed; bottom:24px; left:50%; transform:translateX(-50%) translateY(100px); background:var(--good); color:#fff; padding:14px 24px; border-radius:12px; font-weight:600; font-size:.92rem; box-shadow:0 8px 24px rgba(0,0,0,.3); z-index:3000; opacity:0; transition:all .35s; pointer-events:none; max-width:90vw; text-align:center; }
+  .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+  .toast.err { background:var(--unhealthy); }
+  footer { text-align:center; color:var(--text-muted); font-size:.82rem; padding:32px 16px 12px; line-height:1.6; }
+  footer a { color:var(--accent); }
+  @media print {
+    header,nav.tabs,.hero-actions,.toast,.map-toolbar,footer,.btn-primary,.btn-secondary { display:none !important; }
+    body { background:#fff; color:#000; } .card { box-shadow:none; break-inside:avoid; }
+  }
+</style>
+</head>
+<body>
+<a href="#main" class="skip-link">Skip to main content</a>
+<div class="banner" id="advisoryBanner" role="status" hidden></div>
+
+<header>
+  <div class="brand">
+    <div class="logo" aria-hidden="true">🌿</div>
+    <div><div>AirWatch</div><div class="tagline">Breathe cleaner, live greener</div></div>
+  </div>
+  <div class="header-controls">
+    <label class="sr-only" for="locationSelect">Choose your city</label>
+    <select class="location-select" id="locationSelect"></select>
+    <form class="search-form" id="citySearch" role="search" autocomplete="off">
+      <label class="sr-only" for="cityQuery">Search any city</label>
+      <input class="search-input" type="search" id="cityQuery" maxlength="60" placeholder="Search any city…" />
+      <button class="btn-secondary" type="submit">Go</button>
+    </form>
+    <button class="theme-toggle" id="themeToggle" type="button" aria-pressed="false" aria-label="Toggle night mode">
+      <span class="track" aria-hidden="true"><span class="thumb"></span></span>
+      <span id="themeLabel">Day</span>
+    </button>
+  </div>
+</header>
+
+<nav class="tabs" role="tablist" aria-label="Main sections" id="tablist">
+  <button class="tab" role="tab" aria-selected="true" aria-controls="panel-dashboard" id="tab-dashboard" data-tab="dashboard">🏠 Dashboard</button>
+  <button class="tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="panel-map" id="tab-map" data-tab="map">🗺️ Pollution Map</button>
+  <button class="tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="panel-tools" id="tab-tools" data-tab="tools">🧠 Smart Tools</button>
+  <button class="tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="panel-complaints" id="tab-complaints" data-tab="complaints">📢 Report Pollution</button>
+  <button class="tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="panel-analytics" id="tab-analytics" data-tab="analytics">📊 Analytics</button>
+  <button class="tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="panel-breathe" id="tab-breathe" data-tab="breathe">🌬️ Breathe Better</button>
+  <button class="tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="panel-admin" id="tab-admin" data-tab="admin">🔐 Admin</button>
+</nav>
+
+<main id="main">
+  <div class="sr-only" role="status" aria-live="polite" id="srStatus"></div>
+
+  <!-- DASHBOARD -->
+  <section class="panel" id="panel-dashboard" role="tabpanel" aria-labelledby="tab-dashboard">
+    <div class="notice" id="dataNotice" hidden></div>
+    <section class="card hero">
+      <div>
+        <div class="aqi-row"><div class="aqi-value" id="aqiValue">—</div><span class="source-badge" id="sourceBadge">Loading…</span></div>
+        <div class="aqi-label" id="aqiLabel">Loading…</div>
+        <div class="aqi-meta" id="aqiMeta">Fetching latest readings</div>
+        <div class="chips"><span class="aqi-badge" id="aqiBadge" hidden></span><span class="chip" id="riskChip" hidden></span></div>
+        <div class="hero-actions">
+          <button class="btn-secondary" id="refreshBtn" type="button">↻ Refresh</button>
+          <button class="btn-secondary" id="shareBtn" type="button">📤 Share</button>
+        </div>
+      </div>
+      <div>
+        <div class="advice" id="advice"><strong>Health advisory</strong>Advice will appear when data loads.</div>
+        <div class="facts" id="heroFacts"></div>
+      </div>
+    </section>
+
+    <h2 class="section-title">📈 AQI Forecast <span class="muted">(past 6 h → next 24 h · hover or touch the chart)</span></h2>
+    <section class="card chart-wrap">
+      <canvas id="forecastChart" role="img" aria-label="AQI chart"></canvas>
+      <div class="legend" id="chartLegend"></div>
+      <details class="tbl"><summary>View forecast as a table</summary>
+        <table class="data" id="forecastTable"><thead><tr><th>Time</th><th>AQI</th><th>Level</th><th>PM2.5 µg/m³</th></tr></thead><tbody></tbody></table>
+      </details>
+    </section>
+
+    <h2 class="section-title">🧪 Pollutants <span class="muted">vs. WHO 2021 guideline</span></h2>
+    <div class="grid grid-auto" id="pollutants"></div>
+
+    <h2 class="section-title">📍 Zones in <span id="zoneCityName">the city</span></h2>
+    <div class="grid grid-auto" id="zones"></div>
+
+    <h2 class="section-title">🔔 Smart Alerts</h2>
+    <section class="card">
+      <div id="alerts"></div>
+      <div class="alert-settings">
+        <div class="setting"><label for="setThreshold">Alert me when AQI reaches <strong id="setThresholdVal">150</strong></label><input type="range" id="setThreshold" min="50" max="400" step="10" value="150" aria-describedby="alertHelp" style="max-width:260px" /></div>
+        <div class="setting"><span id="lblAlertNow">Alert when current AQI is above my threshold</span><label class="switch"><input type="checkbox" id="setAlertNow" aria-labelledby="lblAlertNow" /><span class="slider" aria-hidden="true"></span></label></div>
+        <div class="setting"><span id="lblAlertFc">Warn me about forecast spikes (next 12 h)</span><label class="switch"><input type="checkbox" id="setAlertFc" aria-labelledby="lblAlertFc" /><span class="slider" aria-hidden="true"></span></label></div>
+        <div class="setting"><span class="muted" id="alertHelp">Browser notifications only work while this page is open.</span><button class="btn-secondary" id="notifyBtn" type="button">🔔 Enable notifications</button></div>
+      </div>
+    </section>
+
+    <h2 class="section-title">🌍 Daily Eco Pledge</h2>
+    <section class="card">
+      <p class="muted" style="margin-bottom:8px">Tick what you did today. Everything stays on your device.</p>
+      <div id="ecoList"></div>
+      <div class="impact-bar" id="ecoStats"></div>
+    </section>
+  </section>
+
+  <!-- MAP -->
+  <section class="panel" id="panel-map" role="tabpanel" aria-labelledby="tab-map" hidden>
+    <h2 class="section-title">🗺️ Live City Pollution Map</h2>
+    <p class="lead">The real city boundary is outlined and the area outside is dimmed. Each marker is an air-quality model cell inside the city. Drag the timeline to travel 6 days back or 2 days ahead.</p>
+    <section class="card" style="padding:14px">
+      <div class="map-toolbar">
+        <button class="btn-secondary" id="mapLocate" type="button">📍 My location</button>
+        <button class="btn-secondary" id="mapPlay" type="button" aria-pressed="false">▶ Play timeline</button>
+        <label for="mapTime" class="sr-only">Map time</label>
+        <input type="range" id="mapTime" min="0" max="191" value="0" step="1" />
+        <output id="mapTimeLabel" for="mapTime" aria-live="off">Now</output>
+        <button class="btn-secondary" id="mapNow" type="button">Back to now</button>
+      </div>
+      <div id="leafletMap" role="region" aria-label="Interactive air quality map"></div>
+      <div class="map-legend" id="mapLegend"></div>
+      <p class="map-note" id="mapNote"></p>
+    </section>
+
+    <h2 class="section-title">🔬 AQI Analysis <span class="muted" id="analysisWhen"></span></h2>
+    <div class="grid grid-auto" id="mapStats"></div>
+    <section class="card" style="margin-top:16px"><ul class="insights" id="insights"></ul></section>
+
+    <h2 class="section-title">📍 Zone details</h2>
+    <div class="grid grid-auto" id="mapZones"></div>
+  </section>
+
+  <!-- SMART TOOLS -->
+  <section class="panel" id="panel-tools" role="tabpanel" aria-labelledby="tab-tools" hidden>
+    <h2 class="section-title">🧠 Smart Tools</h2>
+    <p class="lead">Personal tools that turn raw AQI numbers into decisions — built on the hourly data for your selected city.</p>
+    <div class="grid grid-2">
+      <section class="card" aria-labelledby="h-planner">
+        <h3 id="h-planner">⏰ Best-Time Planner</h3>
+        <p class="muted" style="margin-bottom:12px">Finds the cleanest window in the next 24 hours, weighted by how hard you breathe during the activity.</p>
+        <div class="row-2">
+          <div class="form-row"><label for="plAct">Activity</label><select id="plAct"></select></div>
+          <div class="form-row"><label for="plDur">Duration</label><select id="plDur"><option value="1">1 hour</option><option value="2" selected>2 hours</option><option value="3">3 hours</option><option value="4">4 hours</option></select></div>
+        </div>
+        <label class="check"><input type="checkbox" id="plNight" checked /> Skip late-night hours (10 PM – 5 AM)</label>
+        <div id="plannerOut" aria-live="polite"></div>
+      </section>
+
+      <section class="card" aria-labelledby="h-profile">
+        <h3 id="h-profile">🩺 Personal Risk Profile</h3>
+        <p class="muted" style="margin-bottom:10px">Standard AQI advice is for averages. Tell us who you are and every screen adapts. Saved only in this browser.</p>
+        <fieldset style="border:none"><legend class="sr-only">Health profile</legend>
+          <label class="check"><input type="checkbox" data-prof="child" /> Child (under 12)</label>
+          <label class="check"><input type="checkbox" data-prof="elderly" /> Age 65+</label>
+          <label class="check"><input type="checkbox" data-prof="pregnant" /> Pregnant</label>
+          <label class="check"><input type="checkbox" data-prof="asthma" /> Asthma / COPD / lung condition</label>
+          <label class="check"><input type="checkbox" data-prof="heart" /> Heart condition</label>
+          <label class="check"><input type="checkbox" data-prof="outdoor" /> Work outdoors</label>
+          <label class="check"><input type="checkbox" data-prof="mask" /> I own a fitted N95/N99 mask</label>
+        </fieldset>
+        <div id="profileOut" aria-live="polite"></div>
+      </section>
+
+      <section class="card" aria-labelledby="h-fp">
+        <h3 id="h-fp">🔎 Pollution Source Fingerprint</h3>
+        <p class="muted" style="margin-bottom:10px">Estimates what is most likely driving today's air from pollutant ratios and time of day (indicative heuristic, not a source audit).</p>
+        <div id="fpOut"></div>
+      </section>
+
+      <section class="card" aria-labelledby="h-whatif">
+        <h3 id="h-whatif">🧮 What-If Policy Simulator</h3>
+        <p class="muted" style="margin-bottom:10px">What would the AQI be if the city acted? Uses the fingerprint above; assumes ~35% of fine dust is regional background no city can control.</p>
+        <div id="whatifSliders"></div>
+        <div id="whatifOut" aria-live="polite"></div>
+      </section>
+    </div>
+
+    <section class="card" style="margin-top:16px" aria-labelledby="h-diary">
+      <h3 id="h-diary">📓 Personal Exposure Diary <span class="muted">— cigarette-equivalent dose</span></h3>
+      <p class="muted" style="margin-bottom:12px">Log the time you spent outside in the last 7 days. AirWatch looks up the actual hourly PM2.5 for those hours and converts it into an activity-adjusted dose (22 µg/m³ of PM2.5 over 24 h ≈ 1 cigarette — a popular rule of thumb, not a medical measurement).</p>
+      <div class="grid grid-2">
+        <form id="diaryForm" novalidate>
+          <div class="row-2">
+            <div class="form-row"><label for="dyDay">Day</label><select id="dyDay"></select></div>
+            <div class="form-row"><label for="dyStart">Started at</label><select id="dyStart"></select></div>
+          </div>
+          <div class="row-2">
+            <div class="form-row"><label for="dyHours">Hours outside</label><input type="number" id="dyHours" min="1" max="12" value="1" /></div>
+            <div class="form-row"><label for="dyAct">Activity</label><select id="dyAct"></select></div>
+          </div>
+          <label class="check"><input type="checkbox" id="dyMask" /> I wore a fitted N95 mask</label>
+          <div class="field-error" id="dyErr" role="alert"></div>
+          <button class="btn-primary" type="submit">Add to diary</button>
+        </form>
+        <div id="diaryOut" aria-live="polite"></div>
+      </div>
+    </section>
+  </section>
+
+  <!-- COMPLAINTS -->
+  <section class="panel" id="panel-complaints" role="tabpanel" aria-labelledby="tab-complaints" hidden>
+    <h2 class="section-title">📢 Report a Pollution Source</h2>
+    <p class="lead">Report industrial smoke, vehicle emissions, construction dust or garbage burning. Pin it on the map so it appears next to the AQI data. Reports are stored in this browser only (this demo has no server).</p>
+    <div class="grid grid-2">
+      <section class="card">
+        <h3>New report</h3>
+        <form id="complaintForm" novalidate autocomplete="off">
+          <div class="form-row"><label for="cName">Your name (optional)</label><input type="text" id="cName" maxlength="60" placeholder="Anonymous" /></div>
+          <div class="form-row"><label for="cType">Type of pollution *</label>
+            <select id="cType" required>
+              <option value="">Choose…</option>
+              <option value="industrial">🏭 Industrial smoke</option>
+              <option value="vehicle">🚗 Vehicle emissions</option>
+              <option value="construction">🏗️ Construction dust</option>
+              <option value="garbage">🔥 Garbage burning</option>
+              <option value="other">❓ Other</option>
+            </select></div>
+          <div class="form-row"><label for="cLocation">Location / landmark *</label><input type="text" id="cLocation" maxlength="100" placeholder="e.g., Near Sector 12 market" required /></div>
+          <div class="form-row"><span class="form-label">Pin on map (optional)</span>
+            <div id="pickMap" aria-label="Click the map to place a pin"></div>
+            <div class="row-2" style="margin-top:8px"><button type="button" class="btn-secondary" id="pickLocate">📍 Use my location</button><button type="button" class="btn-secondary" id="pickClear">Clear pin</button></div>
+            <span class="muted" id="pickInfo">No pin set.</span></div>
+          <div class="form-row"><label for="cDescription">Details (optional)</label><textarea id="cDescription" maxlength="400" placeholder="Anything that helps authorities respond faster…"></textarea></div>
+          <div class="hp" aria-hidden="true"><label for="cWebsite">Leave this empty</label><input type="text" id="cWebsite" tabindex="-1" autocomplete="off" /></div>
+          <div class="field-error" id="cErr" role="alert"></div>
+          <button type="submit" class="btn-primary">Submit report</button>
+        </form>
+      </section>
+      <section class="card">
+        <h3>Community reports</h3>
+        <div class="list-controls">
+          <label class="sr-only" for="cSort">Sort</label>
+          <select id="cSort"><option value="new">Newest first</option><option value="votes">Most supported</option></select>
+          <label class="sr-only" for="cFilter">Filter</label>
+          <select id="cFilter"><option value="all">All statuses</option><option value="pending">Pending</option><option value="progress">In progress</option><option value="resolved">Resolved</option></select>
+        </div>
+        <div id="complaintList"></div>
+      </section>
+    </div>
+  </section>
+
+  <!-- ANALYTICS -->
+  <section class="panel" id="panel-analytics" role="tabpanel" aria-labelledby="tab-analytics" hidden>
+    <h2 class="section-title">📊 Environmental Analytics</h2>
+    <div class="grid grid-auto" id="anStats" style="margin-bottom:8px"></div>
+
+    <h2 class="section-title">🏙️ Live City Ranking <span class="muted">(India NAQI scale · click a city to open it)</span></h2>
+    <section class="card"><div id="rankList"><p class="muted">Loading ranking…</p></div></section>
+
+    <h2 class="section-title">📊 AQI by Zone</h2>
+    <section class="card"><div id="zoneBarChart"></div></section>
+
+    <h2 class="section-title">📈 7-Day Trend <span class="muted">(daily average and peak)</span></h2>
+    <section class="card"><svg id="trendChart" class="svg-chart" viewBox="0 0 800 260" role="img" aria-label="7-day AQI trend"></svg><div class="legend" id="trendLegend"></div></section>
+
+    <h2 class="section-title">🕒 Typical Day <span class="muted">(average AQI by hour, last 7 days)</span></h2>
+    <section class="card"><svg id="hourChart" class="svg-chart" viewBox="0 0 800 220" role="img" aria-label="Average AQI by hour of day"></svg></section>
+
+    <h2 class="section-title">📣 Complaints vs. AQI</h2>
+    <div class="grid grid-2">
+      <section class="card"><svg id="donutChart" viewBox="0 0 200 200" style="width:100%;max-width:240px;height:auto;display:block;margin:auto" role="img" aria-label="Complaint types"></svg><div id="donutLegend"></div></section>
+      <section class="card"><h3>Reports per zone</h3><div id="zoneComplaints"></div></section>
+    </div>
+
+    <h2 class="section-title">📥 Export</h2>
+    <section class="card">
+      <p class="muted" style="margin-bottom:12px">Download zones, the hourly series and community reports, or print this page.</p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn-primary" id="downloadReport" type="button">⬇️ Download CSV</button><button class="btn-secondary" id="printReport" type="button">🖨️ Print</button></div>
+    </section>
+  </section>
+
+  <!-- BREATHE BETTER -->
+  <section class="panel" id="panel-breathe" role="tabpanel" aria-labelledby="tab-breathe" hidden>
+    <h2 class="section-title">🌬️ Breathe Better</h2>
+    <p class="lead">Air pollution in plain language. Read a section, apply one tip, and you are already making a difference.</p>
+    <section class="card">
+      <h3>💡 What is AQI?</h3>
+      <p class="muted">The <strong>Air Quality Index</strong> turns pollutant concentrations into one number: higher is worse. AirWatch uses the India (CPCB) National AQI scale — the same bands used by aqi.in — and takes the worst of six pollutants (PM2.5, PM10, NO₂, O₃, SO₂, CO).</p>
+      <div class="aqi-scale" id="eduScale"></div>
+    </section>
+    <h2 class="section-title">🧪 Meet the Pollutants</h2>
+    <div class="grid grid-auto">
+      <div class="card pollutant-card"><div class="icon">🌫️</div><h4>PM2.5</h4><p>Particles under 2.5 µm — roughly 30× thinner than a hair. They reach deep into lungs and blood. From traffic, industry and burning.</p></div>
+      <div class="card pollutant-card"><div class="icon">💨</div><h4>PM10</h4><p>Coarser dust. Irritates airways and triggers asthma. From roads, construction and dust storms.</p></div>
+      <div class="card pollutant-card"><div class="icon">🚗</div><h4>NO₂</h4><p>Nitrogen dioxide from vehicles. Inflames airways; highest near busy roads.</p></div>
+      <div class="card pollutant-card"><div class="icon">☀️</div><h4>O₃ (Ozone)</h4><p>Forms when sunlight reacts with pollution. Peaks in the afternoon; causes chest tightness.</p></div>
+      <div class="card pollutant-card"><div class="icon">🏭</div><h4>SO₂</h4><p>Sulphur dioxide from burning coal and oil. Triggers breathing problems.</p></div>
+      <div class="card pollutant-card"><div class="icon">💀</div><h4>CO</h4><p>Carbon monoxide from incomplete burning. Odourless; reduces oxygen in blood — dangerous indoors.</p></div>
+    </div>
+    <h2 class="section-title">❤️ Health Effects by AQI Level</h2>
+    <div class="card" id="eduLevels"></div>
+    <h2 class="section-title">👥 Who is Most at Risk?</h2>
+    <div class="card"><ul class="muted" style="line-height:2;padding-left:20px">
+      <li><strong>Children</strong> — developing lungs, breathe faster, play outdoors</li>
+      <li><strong>Age 65+</strong> — reduced lung reserve, other conditions</li>
+      <li><strong>Pregnant women</strong> — exposure is linked to poorer birth outcomes</li>
+      <li><strong>Asthma / COPD</strong> — pollution triggers attacks</li>
+      <li><strong>Heart disease</strong> — fine particles raise cardiac risk</li>
+      <li><strong>Outdoor workers</strong> — long, active exposure</li></ul></div>
+    <h2 class="section-title">🛡️ How to Protect Yourself</h2>
+    <div class="card">
+      <div class="edu-item"><h3>😷 Wear the right mask</h3><p>A well-fitted N95/N99 filters most PM2.5. Cloth and surgical masks do little against fine particles.</p></div>
+      <div class="edu-item"><h3>🏠 Keep indoor air clean</h3><p>Close windows on high-AQI days, use a HEPA purifier, avoid incense and indoor smoke.</p></div>
+      <div class="edu-item"><h3>⏰ Time your outdoor activity</h3><p>Use the Best-Time Planner in Smart Tools — the cleanest hours differ by city and season.</p></div>
+      <div class="edu-item"><h3>🌿 Choose cleaner routes</h3><p>Side streets and parks usually have lower exposure than main roads.</p></div>
+    </div>
+    <h2 class="section-title">❓ FAQ</h2>
+    <div class="card">
+      <details class="faq-item"><summary>Is it safe to exercise outdoors today?</summary><p>Below 100 for most people. Between 101–200 prefer indoor exercise or the cleanest hour. Above 200 stay indoors. Your personal limit is on the Smart Tools tab.</p></details>
+      <details class="faq-item"><summary>Do air purifiers help?</summary><p>HEPA purifiers sized for the room can cut indoor PM2.5 substantially. Replace filters on schedule.</p></details>
+      <details class="faq-item"><summary>Why is winter air worse?</summary><p>Cold air traps pollutants near the ground (temperature inversion), there is less rain to wash them out, and more biomass is burned for heat.</p></details>
+      <details class="faq-item"><summary>Where does AirWatch's data come from?</summary><p>Hourly pollutant concentrations come from the Open-Meteo Air Quality API (CAMS atmospheric model). City outlines come from OpenStreetMap via Nominatim. The AQI is computed on the CPCB scale. These are model estimates on a grid roughly 11 km wide, not readings from a street-level sensor.</p></details>
+    </div>
+  </section>
+
+  <!-- ADMIN -->
+  <section class="panel" id="panel-admin" role="tabpanel" aria-labelledby="tab-admin" hidden>
+    <h2 class="section-title">🔐 Admin Dashboard</h2>
+    <div id="adminRoot"></div>
+  </section>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<footer>
+  © <span id="year"></span> AirWatch — AQI per India CPCB scale · Air data © <a href="https://open-meteo.com/" rel="noopener noreferrer" target="_blank">Open-Meteo</a> (CAMS) · Maps © <a href="https://www.openstreetmap.org/copyright" rel="noopener noreferrer" target="_blank">OpenStreetMap</a> contributors.<br>
+  Model estimates for awareness only — not medical advice. Complaints and settings stay in your browser.
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+"use strict";
+(function () {
+  /* ==================== CONSTANTS ==================== */
+  var NS = "http://www.w3.org/2000/svg";
+  var HOUR = 3600000;
+  var REFRESH_MS = 15 * 60 * 1000;
+  var API_AIR = "https://air-quality-api.open-meteo.com/v1/air-quality";
+  var API_GEO = "https://nominatim.openstreetmap.org/search";
+  var PFX = "airwatch-";
+  var TABS = ["dashboard", "map", "tools", "complaints", "analytics", "breathe", "admin"];
+
+  var LEVELS = Object.freeze([
+    { max: 50, key: "good", label: "Good", range: "0–50", advice: "Air is clean. A great time for outdoor exercise — walk or cycle instead of driving to keep it that way." },
+    { max: 100, key: "moderate", label: "Moderate", range: "51–100", advice: "Acceptable for most people. Sensitive groups should take more breaks outdoors and carry their medicines." },
+    { max: 200, key: "poor", label: "Poor", range: "101–200", advice: "Reduce prolonged or heavy exertion outdoors. People with heart or lung conditions should stay indoors; wear an N95 if you go out." },
+    { max: 300, key: "unhealthy", label: "Unhealthy", range: "201–300", advice: "Avoid strenuous outdoor activity. Everyone may feel effects — keep windows closed, run an air purifier, wear an N95 outside." },
+    { max: 400, key: "severe", label: "Severe", range: "301–400", advice: "Postpone outdoor activity where possible. Wear an N95 outdoors and keep sensitive people indoors." },
+    { max: Infinity, key: "hazardous", label: "Hazardous", range: "401+", advice: "Health emergency. Stay indoors, seal drafts, run purifiers and avoid all outdoor exertion." }
+  ]);
+
+  /* CPCB National AQI breakpoints: [concLow, concHigh, indexLow, indexHigh] (CO in mg/m3, others ug/m3) */
+  var BP = Object.freeze({
+    pm25: [[0,30,0,50],[30,60,51,100],[60,90,101,200],[90,120,201,300],[120,250,301,400],[250,500,401,500]],
+    pm10: [[0,50,0,50],[50,100,51,100],[100,250,101,200],[250,350,201,300],[350,430,301,400],[430,600,401,500]],
+    no2:  [[0,40,0,50],[40,80,51,100],[80,180,101,200],[180,280,201,300],[280,400,301,400],[400,800,401,500]],
+    o3:   [[0,50,0,50],[50,100,51,100],[100,168,101,200],[168,208,201,300],[208,748,301,400],[748,1000,401,500]],
+    so2:  [[0,40,0,50],[40,80,51,100],[80,380,101,200],[380,800,201,300],[800,1600,301,400],[1600,2400,401,500]],
+    co:   [[0,1,0,50],[1,2,51,100],[2,10,101,200],[10,17,201,300],[17,34,301,400],[34,50,401,500]]
+  });
+  var KEYS = ["pm25", "pm10", "no2", "o3", "so2", "co"];
+  var POLL = Object.freeze({
+    pm25: { label: "PM2.5", unit: "µg/m³", who: 15 },
+    pm10: { label: "PM10", unit: "µg/m³", who: 45 },
+    no2:  { label: "NO₂", unit: "µg/m³", who: 25 },
+    o3:   { label: "O₃", unit: "µg/m³", who: 100 },
+    so2:  { label: "SO₂", unit: "µg/m³", who: 40 },
+    co:   { label: "CO", unit: "µg/m³", who: 4000 }
+  });
+
+  var CITIES = Object.freeze([
+    { id: "mumbai", name: "Mumbai", q: "Mumbai, India", lat: 19.076, lon: 72.8777, sim: 55 },
+    { id: "delhi", name: "Delhi", q: "Delhi, India", lat: 28.6139, lon: 77.209, sim: 140 },
+    { id: "bangalore", name: "Bengaluru", q: "Bengaluru, India", lat: 12.9716, lon: 77.5946, sim: 32 },
+    { id: "chennai", name: "Chennai", q: "Chennai, India", lat: 13.0827, lon: 80.2707, sim: 38 },
+    { id: "kolkata", name: "Kolkata", q: "Kolkata, India", lat: 22.5726, lon: 88.3639, sim: 70 },
+    { id: "pune", name: "Pune", q: "Pune, India", lat: 18.5204, lon: 73.8567, sim: 45 },
+    { id: "hyderabad", name: "Hyderabad", q: "Hyderabad, India", lat: 17.385, lon: 78.4867, sim: 48 },
+    { id: "ahmedabad", name: "Ahmedabad", q: "Ahmedabad, India", lat: 23.0225, lon: 72.5714, sim: 65 },
+    { id: "jaipur", name: "Jaipur", q: "Jaipur, India", lat: 26.9124, lon: 75.7873, sim: 70 },
+    { id: "lucknow", name: "Lucknow", q: "Lucknow, India", lat: 26.8467, lon: 80.9462, sim: 95 },
+    { id: "nagpur", name: "Nagpur", q: "Nagpur, India", lat: 21.1458, lon: 79.0882, sim: 52 },
+    { id: "london", name: "London", q: "London, United Kingdom", lat: 51.5072, lon: -0.1276, sim: 11 },
+    { id: "newyork", name: "New York", q: "New York City, United States", lat: 40.7128, lon: -74.006, sim: 9 }
+  ]);
+
+  var ACT = Object.freeze({
+    vent: { label: "Open windows to ventilate home", m: 1 },
+    walk: { label: "Walking / easy jog", m: 2.2 },
+    cycle: { label: "Cycling", m: 3.5 },
+    run: { label: "Running / sports", m: 5 },
+    commute: { label: "Commute on two-wheeler / open transport", m: 2 },
+    kids: { label: "Kids' outdoor play", m: 3 },
+    rest: { label: "Sitting / standing outdoors", m: 1 }
+  });
+  var MASK_FACTOR = 0.3;
+
+  var CTYPES = ["industrial", "vehicle", "construction", "garbage", "other"];
+  var CSTATUS = ["pending", "progress", "resolved"];
+  var CICON = { industrial: "🏭", vehicle: "🚗", construction: "🏗️", garbage: "🔥", other: "❓" };
+  var CLABEL = { industrial: "Industrial smoke", vehicle: "Vehicle emissions", construction: "Construction dust", garbage: "Garbage burning", other: "Other pollution" };
+  var CCOLOR = { industrial: "#7e22ce", vehicle: "#c2410c", construction: "#9a6f00", garbage: "#b91c1c", other: "#52606d" };
+
+  var SOURCES = Object.freeze([
+    { id: "traffic", label: "Vehicles & traffic", icon: "🚗" },
+    { id: "dust", label: "Road & construction dust", icon: "🏗️" },
+    { id: "burning", label: "Waste / biomass burning", icon: "🔥" },
+    { id: "industry", label: "Industry & power", icon: "🏭" },
+    { id: "photo", label: "Sunlight chemistry (ozone)", icon: "☀️" }
+  ]);
+
+  /* ==================== PURE HELPERS ==================== */
+  function $(id) { return document.getElementById(id); }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function isNum(v) { return typeof v === "number" && isFinite(v); }
+  function cssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+  function sanitizeText(s, max) {
+    return String(s == null ? "" : s).replace(/[\u0000-\u001F\u007F<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+  }
+  function h(tag, props) {
+    var n = document.createElement(tag);
+    if (props) {
+      Object.keys(props).forEach(function (k) {
+        var v = props[k];
+        if (v == null || v === false) return;
+        if (k === "class") n.className = v;
+        else if (k === "text") n.textContent = v;
+        else if (k === "style") Object.keys(v).forEach(function (s) { n.style[s] = v[s]; });
+        else if (k.indexOf("on") === 0 && typeof v === "function") n.addEventListener(k.slice(2), v);
+        else n.setAttribute(k, v === true ? "" : String(v));
+      });
+    }
+    for (var i = 2; i < arguments.length; i++) appendKid(n, arguments[i]);
+    return n;
+  }
+  function appendKid(n, k) {
+    if (k == null || k === false) return;
+    if (Array.isArray(k)) { k.forEach(function (x) { appendKid(n, x); }); return; }
+    n.appendChild(k && k.nodeType ? k : document.createTextNode(String(k)));
+  }
+  function sv(tag, attrs, text) {
+    var n = document.createElementNS(NS, tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) { n.setAttribute(k, String(attrs[k])); });
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function clear(n) { while (n && n.firstChild) n.removeChild(n.firstChild); }
+  function levelIdx(aqi) { for (var i = 0; i < LEVELS.length; i++) if (aqi <= LEVELS[i].max) return i; return LEVELS.length - 1; }
+  function levelColor(aqi) { return cssVar("--" + LEVELS[levelIdx(aqi)].key); }
+  function localDayKey(ms) {
+    var d = new Date(ms);
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+  function startOfDay(ms) { var d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); }
+  var fmtCache = {};
+  function fmt(tz, opts) {
+    var key = (tz || "") + JSON.stringify(opts);
+    if (!fmtCache[key]) {
+      try { fmtCache[key] = new Intl.DateTimeFormat([], Object.assign({}, opts, tz ? { timeZone: tz } : {})); }
+      catch (e) { fmtCache[key] = new Intl.DateTimeFormat([], opts); }
+    }
+    return fmtCache[key];
+  }
+  function fmtTime(ms, tz) { return fmt(tz, { hour: "numeric", minute: "2-digit" }).format(ms); }
+  function fmtHour(ms, tz) { return fmt(tz, { hour: "numeric" }).format(ms); }
+  function fmtDayTime(ms, tz) { return fmt(tz, { weekday: "short", hour: "numeric", minute: "2-digit" }).format(ms); }
+  function fmtDay(ms, tz) { return fmt(tz, { weekday: "short", day: "numeric", month: "short" }).format(ms); }
+  function dayKeyTz(ms, tz) { return fmt(tz, { year: "numeric", month: "2-digit", day: "2-digit" }).format(ms); }
+  function localHour(ms, tz) {
+    var p = fmt(tz, { hour: "2-digit", hourCycle: "h23" }).format(ms);
+    var n = parseInt(p, 10);
+    return isNum(n) ? n % 24 : new Date(ms).getHours();
+  }
+  function haversineKm(la1, lo1, la2, lo2) {
+    var R = 6371, rad = Math.PI / 180;
+    var dLa = (la2 - la1) * rad, dLo = (lo2 - lo1) * rad;
+    var a = Math.sin(dLa / 2) * Math.sin(dLa / 2) + Math.cos(la1 * rad) * Math.cos(la2 * rad) * Math.sin(dLo / 2) * Math.sin(dLo / 2);
+    return 2 * R * Math.asin(Math.sqrt(a));
+  }
+  function bearing(la1, lo1, la2, lo2) {
+    var rad = Math.PI / 180, y = Math.sin((lo2 - lo1) * rad) * Math.cos(la2 * rad);
+    var x = Math.cos(la1 * rad) * Math.sin(la2 * rad) - Math.sin(la1 * rad) * Math.cos(la2 * rad) * Math.cos((lo2 - lo1) * rad);
+    return (Math.atan2(y, x) / rad + 360) % 360;
+  }
+  function uid() {
+    try { if (window.crypto && crypto.randomUUID) return "c_" + crypto.randomUUID(); } catch (e) {}
+    return "c_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+  }
+
+  /* ---------- AQI (CPCB) ---------- */
+  function subIndex(key, c) {
+    if (!isNum(c) || c < 0) return null;
+    var bp = BP[key];
+    for (var i = 0; i < bp.length; i++) {
+      if (c <= bp[i][1]) return Math.round(bp[i][2] + (bp[i][3] - bp[i][2]) * (Math.max(c, bp[i][0]) - bp[i][0]) / (bp[i][1] - bp[i][0]));
+    }
+    return 500;
+  }
+  function computeAqi(c) {
+    var best = null, dom = null, subs = {};
+    KEYS.forEach(function (k) {
+      var v = c[k];
+      if (k === "co" && isNum(v)) v = v / 1000;
+      var si = subIndex(k, v);
+      subs[k] = si;
+      if (si != null && (best == null || si > best)) { best = si; dom = k; }
+    });
+    return { aqi: best, dom: dom, subs: subs };
+  }
+  function finishSeries(s) {
+    s.aqi = []; s.dom = [];
+    for (var i = 0; i < s.t.length; i++) {
+      var r = computeAqi({ pm25: s.pm25[i], pm10: s.pm10[i], no2: s.no2[i], o3: s.o3[i], so2: s.so2[i], co: s.co[i] });
+      s.aqi.push(r.aqi); s.dom.push(r.dom);
+    }
+    return s;
+  }
+  function meanSeries(list) {
+    var out = { t: list[0].t.slice() };
+    KEYS.forEach(function (k) {
+      out[k] = out.t.map(function (_, i) {
+        var sum = 0, n = 0;
+        list.forEach(function (s) { var v = s[k][i]; if (isNum(v)) { sum += v; n++; } });
+        return n ? sum / n : null;
+      });
+    });
+    return finishSeries(out);
+  }
+  function nowIndex(t, now) {
+    var idx = 0;
+    for (var i = 0; i < t.length; i++) { if (t[i] <= now) idx = i; else break; }
+    return idx;
+  }
+  function lastFinite(arr, i) {
+    for (var k = i; k >= Math.max(0, i - 3); k--) if (isNum(arr[k])) return arr[k];
+    return null;
+  }
+
+  /* ---------- Analysis helpers ---------- */
+  function cigsPerHour(pm25, mult) { return pm25 * mult / (22 * 24); }
+  function rankWindows(S, from, horizon, len, mult, skipNight, tz) {
+    var res = [];
+    for (var s = from; s + len <= from + horizon && s + len <= S.t.length; s++) {
+      var sumP = 0, sumA = 0, ok = true, night = false;
+      for (var k = s; k < s + len; k++) {
+        if (!isNum(S.pm25[k]) || !isNum(S.aqi[k])) { ok = false; break; }
+        sumP += S.pm25[k]; sumA += S.aqi[k];
+        var hr = localHour(S.t[k], tz);
+        if (hr >= 22 || hr < 5) night = true;
+      }
+      if (!ok || (skipNight && night)) continue;
+      res.push({ start: s, len: len, avgAqi: sumA / len, avgPm: sumP / len, dose: sumP * mult });
+    }
+    return res.sort(function (a, b) { return a.dose - b.dose; });
+  }
+  function fingerprint(c, hour) {
+    var pm25 = c.pm25 || 0, pm10 = c.pm10 || 0, no2 = c.no2 || 0, o3 = c.o3 || 0, so2 = c.so2 || 0, co = c.co || 0;
+    var ratio = pm10 > 0 ? pm25 / pm10 : 0.5;
+    var rush = Math.exp(-Math.pow(hour - 9, 2) / 6) + Math.exp(-Math.pow(hour - 19, 2) / 6);
+    var raw = {
+      traffic: 20 + 40 * clamp(no2 / 60, 0, 1.5) + 25 * clamp(co / 1500, 0, 1.5) + 15 * rush,
+      dust: 10 + 70 * clamp((0.6 - ratio) / 0.3, 0, 1.3) + 20 * clamp((pm10 - pm25) / 100, 0, 1.5),
+      burning: 10 + 60 * clamp((ratio - 0.5) / 0.3, 0, 1.3) + 25 * clamp(co / 2000, 0, 1.5),
+      industry: 8 + 80 * clamp(so2 / 40, 0, 1.5),
+      photo: 5 + 60 * clamp(o3 / 100, 0, 1.5)
+    };
+    var total = 0; Object.keys(raw).forEach(function (k) { total += raw[k]; });
+    var out = {}; Object.keys(raw).forEach(function (k) { out[k] = raw[k] / total; });
+    return out;
+  }
+  var BACKGROUND_SHARE = 0.35;
+  function projectScenario(c, shares, cuts) {
+    var red = 0;
+    ["traffic", "dust", "burning", "industry"].forEach(function (k) { red += (shares[k] || 0) * clamp(cuts[k] || 0, 0, 1); });
+    var factor = BACKGROUND_SHARE + (1 - BACKGROUND_SHARE) * (1 - red);
+    var n = {
+      pm25: c.pm25 * factor, pm10: c.pm10 * factor,
+      no2: c.no2 * (1 - 0.6 * clamp(cuts.traffic || 0, 0, 1)),
+      o3: c.o3, so2: c.so2 * (1 - clamp(cuts.industry || 0, 0, 1) * 0.8), co: c.co * (1 - 0.5 * clamp(cuts.traffic || 0, 0, 1))
+    };
+    return computeAqi(n);
+  }
+  function personalLimit(p) {
+    var lim = 100;
+    if (p.child || p.elderly || p.pregnant) lim = Math.min(lim, 75);
+    if (p.asthma || p.heart) lim = Math.min(lim, 50);
+    return lim;
+  }
+  function personalRisk(aqi, p) {
+    var r = aqi / personalLimit(p);
+    if (r < 0.7) return { key: "good", label: "Low risk for you" };
+    if (r < 1) return { key: "moderate", label: "Watch — near your limit" };
+    if (r < 2) return { key: "poor", label: "High risk for you" };
+    return { key: "unhealthy", label: "Very high risk for you" };
+  }
+  function csvCell(v) {
+    var s = String(v == null ? "" : v);
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return '"' + s.replace(/"/g, '""') + '"';
+  }
+
+  /* ---------- Geometry ---------- */
+  function sanitizeGeometry(g) {
+    if (!g || (g.type !== "Polygon" && g.type !== "MultiPolygon") || !Array.isArray(g.coordinates)) return null;
+    var polys = g.type === "Polygon" ? [g.coordinates] : g.coordinates;
+    var out = [];
+    polys.forEach(function (poly) {
+      if (!Array.isArray(poly)) return;
+      var rings = [];
+      poly.forEach(function (ring) {
+        if (!Array.isArray(ring)) return;
+        var r = [];
+        ring.forEach(function (p) {
+          if (Array.isArray(p) && isNum(p[0]) && isNum(p[1]) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90) r.push([p[0], p[1]]);
+        });
+        if (r.length >= 4) rings.push(r);
+      });
+      if (rings.length) out.push(rings);
+    });
+    if (!out.length) return null;
+    out.sort(function (a, b) { return b[0].length - a[0].length; });
+    out = out.slice(0, 8);
+    var total = 0; out.forEach(function (p) { total += p[0].length; });
+    if (total > 2500) {
+      var k = Math.ceil(total / 2500);
+      out = out.map(function (poly) {
+        return poly.map(function (ring) {
+          var r = ring.filter(function (_, i) { return i % k === 0 || i === ring.length - 1; });
+          if (r[0][0] !== r[r.length - 1][0] || r[0][1] !== r[r.length - 1][1]) r.push(r[0]);
+          return r;
+        }).filter(function (r) { return r.length >= 4; });
+      }).filter(function (p) { return p.length; });
+    }
+    return out.length ? { type: "MultiPolygon", coordinates: out } : null;
+  }
+  function geomBbox(g) {
+    var s = 90, n = -90, w = 180, e = -180;
+    g.coordinates.forEach(function (poly) {
+      poly[0].forEach(function (p) { if (p[1] < s) s = p[1]; if (p[1] > n) n = p[1]; if (p[0] < w) w = p[0]; if (p[0] > e) e = p[0]; });
+    });
+    return [s, w, n, e];
+  }
+  function inRing(lon, lat, ring) {
+    var ins = false;
+    for (var i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      var xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1];
+      if (((yi > lat) !== (yj > lat)) && (lon < (xj - xi) * (lat - yi) / (yj - yi) + xi)) ins = !ins;
+    }
+    return ins;
+  }
+  function inGeom(g, lon, lat) {
+    for (var i = 0; i < g.coordinates.length; i++) {
+      var poly = g.coordinates[i];
+      if (inRing(lon, lat, poly[0])) {
+        var hole = false;
+        for (var k = 1; k < poly.length; k++) if (inRing(lon, lat, poly[k])) { hole = true; break; }
+        if (!hole) return true;
+      }
+    }
+    return false;
+  }
+  function ellipseGeometry(lat, lon, rKm) {
+    var ring = [], dLat = rKm / 111, dLon = rKm / (111 * Math.cos(lat * Math.PI / 180));
+    for (var i = 0; i <= 48; i++) { var a = (i % 48) / 48 * Math.PI * 2; ring.push([lon + dLon * Math.cos(a) * 1.15, lat + dLat * Math.sin(a) * 0.9]); }
+    return { type: "MultiPolygon", coordinates: [[ring]] };
+  }
+  function buildZones(boundary) {
+    var bb = boundary.bbox, s = bb[0], w = bb[1], n = bb[2], e = bb[3];
+    var N = 7, cand = [];
+    for (var i = 0; i < N; i++) for (var j = 0; j < N; j++) {
+      var lat = s + (i + 0.5) / N * (n - s), lon = w + (j + 0.5) / N * (e - w);
+      if (inGeom(boundary.geometry, lon, lat)) cand.push({ lat: lat, lon: lon });
+    }
+    var cLat = (s + n) / 2, cLon = (w + e) / 2;
+    var pts = [];
+    if (cand.length > 9) { var step = cand.length / 9; for (var q = 0; q < 9; q++) pts.push(cand[Math.floor(q * step)]); }
+    else pts = cand.slice();
+    if (pts.length < 3) {
+      pts = [{ lat: cLat, lon: cLon }, { lat: cLat + (n - s) * 0.25, lon: cLon }, { lat: cLat - (n - s) * 0.25, lon: cLon }, { lat: cLat, lon: cLon + (e - w) * 0.25 }, { lat: cLat, lon: cLon - (e - w) * 0.25 }];
+    }
+    var spanKm = Math.max(haversineKm(s, w, s, e), haversineKm(s, w, n, w));
+    var cellKm = Math.max(2.5, spanKm / N * Math.sqrt(Math.max(1, cand.length) / pts.length));
+    var compass = ["North", "North-East", "East", "South-East", "South", "South-West", "West", "North-West"];
+    var used = {};
+    return pts.map(function (p, idx) {
+      var d = haversineKm(cLat, cLon, p.lat, p.lon);
+      var name = d < spanKm * 0.16 ? "Central zone" : compass[Math.round(bearing(cLat, cLon, p.lat, p.lon) / 45) % 8] + " zone";
+      used[name] = (used[name] || 0) + 1;
+      if (used[name] > 1) name += " " + used[name];
+      return { id: "z" + idx, name: name, lat: +p.lat.toFixed(4), lon: +p.lon.toFixed(4), radiusM: cellKm * 500 };
+    });
+  }
+
+  /* ==================== STORAGE ==================== */
+  var Store = {
+    get: function (key, fb, validate) {
+      try {
+        var raw = localStorage.getItem(PFX + key);
+        if (raw == null) return fb;
+        var v = JSON.parse(raw);
+        return (!validate || validate(v)) ? v : fb;
+      } catch (e) { return fb; }
+    },
+    set: function (key, val) { try { localStorage.setItem(PFX + key, JSON.stringify(val)); return true; } catch (e) { return false; } },
+    del: function (key) { try { localStorage.removeItem(PFX + key); } catch (e) {} }
+  };
+
+  /* ==================== UI HELPERS ==================== */
+  var toastTimer;
+  function toast(msg, isErr) {
+    var t = $("toast");
+    t.textContent = msg;
+    t.className = "toast show" + (isErr ? " err" : "");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove("show"); }, 3200);
+  }
+  function announce(msg) {
+    var r = $("srStatus"); r.textContent = "";
+    setTimeout(function () { r.textContent = msg; }, 80);
+  }
+  function pill(text, aqi) {
+    var p = h("span", { class: "pill", text: text });
+    p.style.background = levelColor(aqi);
+    return p;
+  }
+
+  /* ==================== STATE ==================== */
+  var App = { city: CITIES[0], boundary: null, zones: [], data: null, tab: "dashboard", loadToken: 0, loading: false, lastLoad: 0 };
+  var dirty = {};
+
+  function cur() {
+    if (!App.data) return null;
+    var S = App.data.city, i = nowIndex(S.t, Date.now());
+    return { S: S, i: i, aqi: lastFinite(S.aqi, i), tz: App.data.tz };
+  }
+  function valuesAt(S, i) {
+    var o = {}; KEYS.forEach(function (k) { o[k] = lastFinite(S[k], i); }); return o;
+  }
+
+  /* ==================== PROFILE / SETTINGS ==================== */
+  var Profile = {
+    get: function () {
+      var d = Store.get("profile", {}, function (v) { return v && typeof v === "object"; });
+      var o = {}; ["child", "elderly", "pregnant", "asthma", "heart", "outdoor", "mask"].forEach(function (k) { o[k] = d[k] === true; });
+      return o;
+    },
+    set: function (o) { Store.set("profile", o); }
+  };
+  var Settings = {
+    get: function () {
+      var d = Store.get("alerts", {}, function (v) { return v && typeof v === "object"; });
+      return { threshold: clamp(parseInt(d.threshold, 10) || 150, 50, 400), now: d.now !== false, fc: d.fc !== false };
+    },
+    set: function (o) { Store.set("alerts", o); }
+  };
+
+  /* ==================== AUTH (admin gate; client-side only) ==================== */
+  var Auth = (function () {
+    var ITER = 200000, IDLE = 10 * 60 * 1000, unlockedUntil = 0;
+    var enc = typeof TextEncoder !== "undefined" ? new TextEncoder() : null;
+    function supported() { return !!(window.crypto && crypto.subtle && window.TextEncoder); }
+    function toHex(u8) { return Array.prototype.map.call(u8, function (b) { return b.toString(16).padStart(2, "0"); }).join(""); }
+    function fromHex(s) { var a = new Uint8Array(s.length / 2); for (var i = 0; i < a.length; i++) a[i] = parseInt(s.substr(i * 2, 2), 16); return a; }
+    function derive(pin, salt, iter) {
+      return crypto.subtle.importKey("raw", enc.encode(pin), "PBKDF2", false, ["deriveBits"]).then(function (k) {
+        return crypto.subtle.deriveBits({ name: "PBKDF2", salt: salt, iterations: iter, hash: "SHA-256" }, k, 256);
+      }).then(function (b) { return new Uint8Array(b); });
+    }
+    function eq(a, b) { if (a.length !== b.length) return false; var d = 0; for (var i = 0; i < a.length; i++) d |= a[i] ^ b[i]; return d === 0; }
+    function rec() { return Store.get("auth", null, function (v) { return v && typeof v.salt === "string" && typeof v.hash === "string" && /^[0-9a-f]+$/.test(v.salt + v.hash) && isNum(v.iter); }); }
+    function lockInfo() { return Store.get("authlock", { fails: 0, until: 0 }, function (v) { return v && isNum(v.fails) && isNum(v.until); }); }
+    return {
+      supported: supported,
+      isSet: function () { return !!rec(); },
+      isUnlocked: function () { return Date.now() < unlockedUntil; },
+      touch: function () { if (Date.now() < unlockedUntil) unlockedUntil = Date.now() + IDLE; },
+      lock: function () { unlockedUntil = 0; },
+      waitMs: function () { return Math.max(0, lockInfo().until - Date.now()); },
+      setPin: function (pin) {
+        if (typeof pin !== "string" || pin.length < 6 || pin.length > 64) return Promise.reject(new Error("PIN must be 6–64 characters."));
+        var salt = crypto.getRandomValues(new Uint8Array(16));
+        return derive(pin, salt, ITER).then(function (hash) {
+          Store.set("auth", { salt: toHex(salt), hash: toHex(hash), iter: ITER });
+          Store.del("authlock");
+          unlockedUntil = Date.now() + IDLE;
+        });
+      },
+      verify: function (pin) {
+        var r = rec(), li = lockInfo();
+        if (!r) return Promise.resolve(false);
+        if (li.until > Date.now()) return Promise.resolve(false);
+        return derive(String(pin).slice(0, 64), fromHex(r.salt), clamp(r.iter, 1000, 1000000)).then(function (hash) {
+          var ok = eq(hash, fromHex(r.hash));
+          if (ok) { Store.del("authlock"); unlockedUntil = Date.now() + IDLE; }
+          else { var f = li.fails + 1; Store.set("authlock", { fails: f, until: f >= 5 ? Date.now() + Math.min(30000 * (f - 4), 600000) : 0 }); }
+          return ok;
+        });
+      }
+    };
+  })();
+
+  /* ==================== COMPLAINTS STORE ==================== */
+  var Complaints = (function () {
+    function valid(c) {
+      return c && typeof c === "object" && typeof c.id === "string" && c.id.length <= 64 && CTYPES.indexOf(c.type) >= 0 &&
+        CSTATUS.indexOf(c.status) >= 0 && typeof c.location === "string" && typeof c.time === "string" && !isNaN(Date.parse(c.time));
+    }
+    function clean(c) {
+      var lat = isNum(c.lat) && Math.abs(c.lat) <= 90 ? c.lat : null, lon = isNum(c.lon) && Math.abs(c.lon) <= 180 ? c.lon : null;
+      if (lat == null || lon == null) { lat = null; lon = null; }
+      return {
+        id: c.id.replace(/[^\w-]/g, "").slice(0, 64), name: sanitizeText(c.name, 60) || "Anonymous", type: c.type,
+        location: sanitizeText(c.location, 100), description: sanitizeText(c.description, 400), status: c.status,
+        time: new Date(c.time).toISOString(), votes: clamp(parseInt(c.votes, 10) || 0, 0, 9999), lat: lat, lon: lon, city: sanitizeText(c.city, 40)
+      };
+    }
+    function load() {
+      var raw = Store.get("complaints", [], Array.isArray);
+      return raw.filter(valid).map(clean).slice(0, 200);
+    }
+    function save(list) { Store.set("complaints", list.slice(0, 200)); }
+    function voted() { return Store.get("voted", [], Array.isArray); }
+    return {
+      all: load,
+      add: function (c) { var list = load(); var item = clean(Object.assign({ id: uid(), status: "pending", time: new Date().toISOString(), votes: 0 }, c)); list.unshift(item); save(list); return item; },
+      vote: function (id) {
+        var v = voted(); if (v.indexOf(id) >= 0) return false;
+        var list = load(); var f = list.filter(function (c) { return c.id === id; })[0]; if (!f) return false;
+        f.votes++; save(list); v.push(id); Store.set("voted", v.slice(-300)); return true;
+      },
+      hasVoted: function (id) { return voted().indexOf(id) >= 0; },
+      setStatus: function (id, st) {
+        if (!Auth.isUnlocked() || CSTATUS.indexOf(st) < 0) return false;
+        Auth.touch(); var list = load(); list.forEach(function (c) { if (c.id === id) c.status = st; }); save(list); return true;
+      },
+      remove: function (id) { if (!Auth.isUnlocked()) return false; Auth.touch(); save(load().filter(function (c) { return c.id !== id; })); return true; },
+      clearAll: function () { if (!Auth.isUnlocked()) return false; Store.set("complaints", []); return true; },
+      rateCheck: function () {
+        var now = Date.now(), rl = Store.get("rl", [], Array.isArray).filter(function (t) { return isNum(t) && now - t < HOUR; });
+        if (rl.length && now - rl[rl.length - 1] < 8000) return { ok: false, msg: "Please wait a few seconds before submitting again." };
+        if (rl.length >= 5) return { ok: false, msg: "Limit reached: 5 reports per hour." };
+        return { ok: true, log: function () { rl.push(now); Store.set("rl", rl); } };
+      }
+    };
+  })();
+
+  /* ==================== GEO + AIR DATA ==================== */
+  function getJson(url, ms) {
+    var ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctl) ctl.abort(); }, ms || 12000);
+    return fetch(url, { signal: ctl ? ctl.signal : undefined, credentials: "omit", mode: "cors", referrerPolicy: "strict-origin-when-cross-origin" })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (j) { clearTimeout(timer); return j; }, function (e) { clearTimeout(timer); throw e; });
+  }
+  var Geo = {
+    lookup: function (query) {
+      function run(extra) {
+        return getJson(API_GEO + "?format=jsonv2&limit=6&polygon_geojson=1&polygon_threshold=0.003&q=" + encodeURIComponent(query) + extra, 12000);
+      }
+      function pick(list) {
+        if (!Array.isArray(list)) return null;
+        var first = null;
+        for (var i = 0; i < list.length; i++) {
+          var it = list[i]; if (!it || !isNum(parseFloat(it.lat)) || !isNum(parseFloat(it.lon))) continue;
+          if (!first) first = it;
+          var g = sanitizeGeometry(it.geojson);
+          if (g) { var bb = geomBbox(g); if (bb[2] - bb[0] <= 3 && bb[3] - bb[1] <= 3) return { it: it, g: g }; }
+        }
+        return first ? { it: first, g: null } : null;
+      }
+      return run("&featuretype=city").then(function (l) { var p = pick(l); return p && p.g ? p : run("").then(function (l2) { var p2 = pick(l2); return (p2 && p2.g) ? p2 : (p || p2); }); })
+        .then(function (p) {
+          if (!p) throw new Error("not found");
+          var lat = parseFloat(p.it.lat), lon = parseFloat(p.it.lon);
+          var name = sanitizeText(p.it.name || String(p.it.display_name || "").split(",")[0], 40) || "Custom city";
+          return { name: name, lat: lat, lon: lon, geometry: p.g };
+        });
+    },
+    fallback: function (lat, lon) {
+      var g = ellipseGeometry(lat, lon, 10);
+      return { geometry: g, bbox: geomBbox(g), approx: true };
+    },
+    boundaryFor: function (city) {
+      var cached = Store.get("bnd:" + city.id, null, function (v) { return v && v.q === city.q && sanitizeGeometry(v.geometry); });
+      if (cached) { var g = sanitizeGeometry(cached.geometry); return Promise.resolve({ geometry: g, bbox: geomBbox(g), approx: !!cached.approx }); }
+      return Geo.lookup(city.q).then(function (r) {
+        var b = r.geometry ? { geometry: r.geometry, bbox: geomBbox(r.geometry), approx: false } : Geo.fallback(r.lat, r.lon);
+        Store.set("bnd:" + city.id, { q: city.q, geometry: b.geometry, approx: b.approx });
+        return b;
+      });
+    }
+  };
+
+  var Air = {
+    memo: {},
+    fetchLive: function (zones, tz) {
+      var lats = zones.map(function (z) { return z.lat; }).join(","), lons = zones.map(function (z) { return z.lon; }).join(",");
+      var url = API_AIR + "?latitude=" + lats + "&longitude=" + lons +
+        "&hourly=pm2_5,pm10,nitrogen_dioxide,ozone,sulphur_dioxide,carbon_monoxide&past_days=6&forecast_days=2&timeformat=unixtime&timezone=auto";
+      return getJson(url, 15000).then(function (json) {
+        var arr = Array.isArray(json) ? json : [json];
+        if (arr.length !== zones.length) throw new Error("unexpected response");
+        var series = arr.map(function (loc) {
+          var hr = loc && loc.hourly;
+          if (!hr || !Array.isArray(hr.time) || hr.time.length < 24) throw new Error("bad data");
+          var t = hr.time.map(function (x) { return Number(x) * 1000; });
+          if (!t.every(isNum)) throw new Error("bad time");
+          function pick(k) { var a = hr[k]; return Array.isArray(a) ? a.map(function (v) { return isNum(v) ? v : null; }) : t.map(function () { return null; }); }
+          return finishSeries({ t: t, pm25: pick("pm2_5"), pm10: pick("pm10"), no2: pick("nitrogen_dioxide"), o3: pick("ozone"), so2: pick("sulphur_dioxide"), co: pick("carbon_monoxide") });
+        });
+        var len = series[0].t.length;
+        if (!series.every(function (s) { return s.t.length === len; })) throw new Error("length mismatch");
+        var city = meanSeries(series);
+        if (!city.aqi.some(isNum)) throw new Error("no AQI");
+        return { source: "live", tz: typeof arr[0].timezone === "string" ? arr[0].timezone : undefined, fetchedAt: Date.now(), zones: zones.map(function (z, i) { return Object.assign({}, z, { series: series[i] }); }), city: city };
+      });
+    },
+    simulate: function (city, zones, nowMs) {
+      var seed = 0; for (var i = 0; i < city.id.length; i++) seed += city.id.charCodeAt(i);
+      function noise(x) { var v = Math.sin((x + seed) * 12.9898) * 43758.5453; return v - Math.floor(v); }
+      function tf(hr) { return 0.75 + 0.55 * Math.exp(-Math.pow(hr - 8, 2) / 8) + 0.65 * Math.exp(-Math.pow(hr - 19, 2) / 8) - 0.35 * Math.exp(-Math.pow(hr - 3, 2) / 10); }
+      var start = startOfDay(nowMs) - 6 * 24 * HOUR, t = [];
+      for (var k = 0; k < 192; k++) t.push(start + k * HOUR);
+      var series = zones.map(function (z, zi) {
+        var zmod = 0.8 + 0.5 * noise(zi * 7 + 1);
+        var s = { t: t, pm25: [], pm10: [], no2: [], o3: [], so2: [], co: [] };
+        t.forEach(function (ms, idx) {
+          var d = new Date(ms), hr = d.getHours(), wk = (d.getDay() === 0 || d.getDay() === 6) ? 0.85 : 1;
+          var day = 0.75 + 0.5 * noise(Math.floor(idx / 24) * 3.1);
+          var p = Math.max(2, city.sim * tf(hr) * wk * day * zmod * (0.95 + 0.1 * noise(idx + zi * 31)));
+          s.pm25.push(p); s.pm10.push(p * (1.5 + 0.4 * noise(idx * 0.7)));
+          s.no2.push(0.45 * p + 8); s.o3.push(25 + 45 * Math.exp(-Math.pow(hr - 14, 2) / 12));
+          s.so2.push(0.1 * p + 3); s.co.push(250 + p * 8);
+        });
+        return finishSeries(s);
+      });
+      return { source: "simulated", tz: undefined, fetchedAt: nowMs, zones: zones.map(function (z, i) { return Object.assign({}, z, { series: series[i] }); }), city: meanSeries(series) };
+    },
+    ranking: function () {
+      var m = Air.memo.rank;
+      if (m && Date.now() - m.ts < 15 * 60000) return Promise.resolve(m.rows);
+      var url = API_AIR + "?latitude=" + CITIES.map(function (c) { return c.lat; }).join(",") + "&longitude=" + CITIES.map(function (c) { return c.lon; }).join(",") +
+        "&current=pm2_5,pm10,nitrogen_dioxide,ozone,sulphur_dioxide,carbon_monoxide&timeformat=unixtime";
+      return getJson(url, 15000).then(function (json) {
+        var arr = Array.isArray(json) ? json : [json];
+        if (arr.length !== CITIES.length) throw new Error("bad ranking");
+        var rows = arr.map(function (loc, i) {
+          var c = loc && loc.current; if (!c) return null;
+          var r = computeAqi({ pm25: c.pm2_5, pm10: c.pm10, no2: c.nitrogen_dioxide, o3: c.ozone, so2: c.sulphur_dioxide, co: c.carbon_monoxide });
+          return r.aqi == null ? null : { city: CITIES[i], aqi: r.aqi, dom: r.dom };
+        }).filter(Boolean).sort(function (a, b) { return b.aqi - a.aqi; });
+        Air.memo.rank = { ts: Date.now(), rows: rows };
+        return rows;
+      });
+    }
+  };
+
+  /* ==================== LOADER ==================== */
+  function loadCity(city, force) {
+    var token = ++App.loadToken;
+    App.loading = true;
+    $("refreshBtn").disabled = true;
+    $("sourceBadge").textContent = "Loading…"; $("sourceBadge").className = "source-badge";
+    var boundaryP = (city.boundary ? Promise.resolve(city.boundary) : Geo.boundaryFor(city)).catch(function () { return Geo.fallback(city.lat, city.lon); });
+    return boundaryP.then(function (boundary) {
+      if (token !== App.loadToken) return;
+      var zones = buildZones(boundary);
+      var memo = Air.memo[city.id];
+      var dataP = (!force && memo && Date.now() - memo.ts < 10 * 60000 && memo.sig === zones.length)
+        ? Promise.resolve(memo.data)
+        : Air.fetchLive(zones).then(function (d) { Air.memo[city.id] = { ts: Date.now(), sig: zones.length, data: d }; return d; })
+          .catch(function (err) { var d = Air.simulate(city, zones, Date.now()); d.error = err && err.message || "network"; return d; });
+      return dataP.then(function (data) {
+        if (token !== App.loadToken) return;
+        App.city = city; App.boundary = boundary; App.zones = zones; App.data = data; App.lastLoad = Date.now();
+        App.loading = false; $("refreshBtn").disabled = false;
+        invalidateAll();
+        Alerts.evaluate(true);
+        announce("Air quality updated for " + city.name);
+      });
+    }).catch(function () { App.loading = false; $("refreshBtn").disabled = false; });
+  }
+  function invalidateAll() { TABS.forEach(function (t) { dirty[t] = true; }); renderTab(App.tab); }
+  var renderers = {};
+  function renderTab(name) {
+    if (!renderers[name]) return;
+    if ((name === "dashboard" || name === "map" || name === "tools" || name === "analytics") && !App.data) return;
+    renderers[name](); dirty[name] = false;
+  }
+
+  /* ==================== THEME ==================== */
+  var Theme = {
+    init: function () {
+      var root = document.documentElement, btn = $("themeToggle");
+      function apply(t) {
+        root.setAttribute("data-theme", t);
+        $("themeLabel").textContent = t === "dark" ? "Night" : "Day";
+        btn.setAttribute("aria-pressed", String(t === "dark"));
+        Store.set("theme", t);
+        if (App.data) invalidateAll();
+      }
+      var saved = Store.get("theme", null, function (v) { return v === "light" || v === "dark"; });
+      if (!saved) saved = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      root.setAttribute("data-theme", saved); $("themeLabel").textContent = saved === "dark" ? "Night" : "Day"; btn.setAttribute("aria-pressed", String(saved === "dark"));
+      btn.addEventListener("click", function () { var n = root.getAttribute("data-theme") === "dark" ? "light" : "dark"; apply(n); announce(n === "dark" ? "Night mode on" : "Day mode on"); });
+    }
+  };
+
+  /* ==================== TABS ==================== */
+  function showTab(name, focus) {
+    if (TABS.indexOf(name) < 0) name = "dashboard";
+    App.tab = name;
+    TABS.forEach(function (t) {
+      var tab = $("tab-" + t), sel = t === name;
+      tab.setAttribute("aria-selected", String(sel)); tab.tabIndex = sel ? 0 : -1;
+      $("panel-" + t).hidden = !sel;
+    });
+    if (focus) $("tab-" + name).focus();
+    try { history.replaceState(null, "", "#" + name); } catch (e) {}
+    if (dirty[name] !== false) renderTab(name);
+    if (name === "map") MapView.onShow();
+    if (name === "complaints") Picker.onShow();
+  }
+  function initTabs() {
+    var list = $("tablist");
+    list.addEventListener("click", function (e) { var b = e.target.closest(".tab"); if (b) showTab(b.getAttribute("data-tab")); });
+    list.addEventListener("keydown", function (e) {
+      var i = TABS.indexOf(App.tab), n = null;
+      if (e.key === "ArrowRight") n = (i + 1) % TABS.length;
+      else if (e.key === "ArrowLeft") n = (i - 1 + TABS.length) % TABS.length;
+      else if (e.key === "Home") n = 0; else if (e.key === "End") n = TABS.length - 1;
+      if (n != null) { e.preventDefault(); showTab(TABS[n], true); }
+    });
+  }
+
+  /* ==================== DASHBOARD ==================== */
+  var ForecastChart = (function () {
+    var canvas, ctx, data = null, hover = null;
+    function init() {
+      canvas = $("forecastChart"); ctx = canvas.getContext ? canvas.getContext("2d") : null;
+      if (!ctx) return;
+      function move(e) {
+        if (!data) return; var r = canvas.getBoundingClientRect();
+        var x = e.clientX - r.left, i = Math.round((x - 42) / Math.max(1, r.width - 58) * (data.aqi.length - 1));
+        hover = clamp(i, 0, data.aqi.length - 1); draw();
+      }
+      canvas.addEventListener("pointermove", move); canvas.addEventListener("pointerdown", move);
+      canvas.addEventListener("pointerleave", function () { hover = null; draw(); });
+      if (typeof ResizeObserver !== "undefined") new ResizeObserver(function () { draw(); }).observe(canvas);
+    }
+    function set(d) { data = d; hover = null; draw(); }
+    function draw() {
+      if (!ctx || !data) return;
+      var dpr = window.devicePixelRatio || 1, r = canvas.getBoundingClientRect();
+      if (r.width === 0) return;
+      canvas.width = Math.round(r.width * dpr); canvas.height = Math.round(r.height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, r.width, r.height);
+      var W = r.width, H = r.height, pL = 42, pR = 16, pT = 14, pB = 28, cW = W - pL - pR, cH = H - pT - pB;
+      var vals = data.aqi.filter(isNum); if (!vals.length) return;
+      var maxV = Math.max(120, Math.max.apply(null, vals) * 1.15), n = data.aqi.length;
+      function x(i) { return pL + i / (n - 1) * cW; }
+      function y(v) { return pT + cH - clamp(v, 0, maxV) / maxV * cH; }
+      var muted = cssVar("--text-muted"), border = cssVar("--border"), accent = cssVar("--accent"), text = cssVar("--text");
+      var lo = 0;
+      LEVELS.forEach(function (L) {
+        if (lo >= maxV) return;
+        var hi = Math.min(L.max === Infinity ? maxV : L.max, maxV);
+        ctx.globalAlpha = 0.14; ctx.fillStyle = cssVar("--" + L.key); ctx.fillRect(pL, y(hi), cW, y(lo) - y(hi)); ctx.globalAlpha = 1;
+        lo = L.max === Infinity ? maxV : L.max;
+      });
+      ctx.font = "11px system-ui"; ctx.fillStyle = muted; ctx.strokeStyle = border; ctx.lineWidth = 1; ctx.textAlign = "right";
+      for (var g = 0; g <= 4; g++) { var gv = maxV * g / 4, gy = y(gv); ctx.beginPath(); ctx.moveTo(pL, gy); ctx.lineTo(W - pR, gy); ctx.stroke(); ctx.fillText(String(Math.round(gv)), pL - 6, gy + 4); }
+      ctx.textAlign = "center";
+      for (var i = 0; i < n; i++) if (data.labels[i]) ctx.fillText(data.labels[i], x(i), H - 8);
+      if (data.nowPos >= 0) {
+        ctx.setLineDash([5, 4]); ctx.strokeStyle = muted; ctx.beginPath(); ctx.moveTo(x(data.nowPos), pT); ctx.lineTo(x(data.nowPos), pT + cH); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = muted; ctx.fillText("Now", x(data.nowPos), pT + 10);
+      }
+      ctx.beginPath(); var started = false;
+      data.aqi.forEach(function (v, i2) { if (!isNum(v)) { started = false; return; } if (!started) { ctx.moveTo(x(i2), y(v)); started = true; } else ctx.lineTo(x(i2), y(v)); });
+      ctx.strokeStyle = accent; ctx.lineWidth = 3; ctx.lineJoin = "round"; ctx.stroke();
+      if (data.best >= 0 && isNum(data.aqi[data.best])) { ctx.beginPath(); ctx.arc(x(data.best), y(data.aqi[data.best]), 6, 0, 6.3); ctx.fillStyle = cssVar("--good"); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke(); }
+      if (data.worst >= 0 && isNum(data.aqi[data.worst])) { ctx.beginPath(); ctx.arc(x(data.worst), y(data.aqi[data.worst]), 6, 0, 6.3); ctx.fillStyle = cssVar("--unhealthy"); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke(); }
+      if (hover != null && isNum(data.aqi[hover])) {
+        var hx = x(hover), hy = y(data.aqi[hover]);
+        ctx.strokeStyle = text; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(hx, pT); ctx.lineTo(hx, pT + cH); ctx.stroke();
+        ctx.beginPath(); ctx.arc(hx, hy, 5, 0, 6.3); ctx.fillStyle = levelColor(data.aqi[hover]); ctx.fill(); ctx.strokeStyle = "#fff"; ctx.stroke();
+        var label = data.full[hover] + " · AQI " + Math.round(data.aqi[hover]) + " (" + LEVELS[levelIdx(data.aqi[hover])].label + ")";
+        ctx.font = "600 12px system-ui"; var tw = ctx.measureText(label).width + 16, bx = clamp(hx - tw / 2, 4, W - tw - 4), by = pT + 20;
+        ctx.fillStyle = cssVar("--surface"); ctx.strokeStyle = border; ctx.fillRect(bx, by, tw, 24); ctx.strokeRect(bx, by, tw, 24);
+        ctx.fillStyle = text; ctx.textAlign = "left"; ctx.fillText(label, bx + 8, by + 16);
+      }
+    }
+    return { init: init, set: set, draw: draw };
+  })();
+
+  var Dashboard = {
+    render: function () {
+      var c = cur(), D = App.data, S = c.S, i = c.i, tz = c.tz;
+      var aqi = c.aqi, prof = Profile.get();
+      var notice = $("dataNotice");
+      if (D.source === "simulated") {
+        notice.hidden = false; notice.className = "notice err";
+        notice.textContent = "Live data could not be reached" + (D.error ? " (" + sanitizeText(D.error, 60) + ")" : "") + ". Showing a clearly-labelled SIMULATED demo so the app keeps working — do not use it for health decisions.";
+      } else if (App.boundary && App.boundary.approx) {
+        notice.hidden = false; notice.className = "notice";
+        notice.textContent = "The exact city boundary could not be fetched, so an approximate outline is shown. Air data is still live.";
+      } else notice.hidden = true;
+      var sb = $("sourceBadge"); sb.textContent = D.source === "live" ? "● LIVE MODEL DATA" : "SIMULATED"; sb.className = "source-badge " + (D.source === "live" ? "live" : "sim");
+      if (aqi == null) { $("aqiValue").textContent = "—"; $("aqiLabel").textContent = App.city.name + " — no data"; return; }
+      var L = LEVELS[levelIdx(aqi)];
+      $("aqiValue").textContent = String(aqi);
+      $("aqiLabel").textContent = App.city.name + " — " + L.label;
+      $("aqiMeta").textContent = "Data for " + fmtDayTime(S.t[i], tz) + " · " + D.zones.length + " model cells · checked " + fmtTime(D.fetchedAt) + " (your time)";
+      var b = $("aqiBadge"); b.hidden = false; b.textContent = L.label + " (" + L.range + ")"; b.style.background = cssVar("--" + L.key);
+      var rk = $("riskChip"), anyProf = prof.child || prof.elderly || prof.pregnant || prof.asthma || prof.heart;
+      if (anyProf) { var r = personalRisk(aqi, prof); rk.hidden = false; rk.textContent = "🩺 " + r.label; rk.style.borderColor = cssVar("--" + r.key); } else rk.hidden = true;
+
+      var adv = $("advice"); clear(adv);
+      adv.appendChild(h("strong", { text: "Health advisory" })); adv.appendChild(document.createTextNode(L.advice));
+      var tips = Dashboard.personalTips(aqi, prof);
+      if (tips.length) adv.appendChild(h("ul", null, tips.map(function (t) { return h("li", { text: t }); })));
+
+      var vals = valuesAt(S, i), facts = $("heroFacts"); clear(facts);
+      var dom = S.dom[i], ago = isNum(S.aqi[i - 24]) ? aqi - S.aqi[i - 24] : null;
+      facts.appendChild(Dashboard.fact("Main pollutant", dom ? POLL[dom].label : "—", dom ? "sub-index " + computeAqi(vals).subs[dom] : ""));
+      if (isNum(vals.pm25)) {
+        facts.appendChild(Dashboard.fact("PM2.5 vs WHO", (vals.pm25 / 15).toFixed(1) + "×", "WHO 24 h guideline 15 µg/m³"));
+        facts.appendChild(Dashboard.fact("Cigarette equivalent", (vals.pm25 / 22).toFixed(1) + "/day", "if breathed for 24 h"));
+      }
+      if (ago != null) facts.appendChild(Dashboard.fact("vs 24 h ago", (ago > 0 ? "▲ +" : ago < 0 ? "▼ " : "= ") + ago, ago > 0 ? "worse than yesterday" : ago < 0 ? "better than yesterday" : "unchanged"));
+
+      Dashboard.renderChart(c);
+      Dashboard.renderPollutants(S, i, vals);
+      $("zoneCityName").textContent = App.city.name;
+      var zc = $("zones"); clear(zc);
+      D.zones.forEach(function (z) {
+        var za = lastFinite(z.series.aqi, i); if (za == null) return;
+        var card = h("button", { class: "card station", type: "button", "aria-label": z.name + ": AQI " + za + ", " + LEVELS[levelIdx(za)].label + ". Show on map." },
+          h("div", null, h("div", { class: "name", text: z.name }), h("div", { class: "sub", text: (z.series.dom[i] ? POLL[z.series.dom[i]].label + " dominant" : "") })),
+          pill(za + " " + LEVELS[levelIdx(za)].label, za));
+        card.addEventListener("click", function () { showTab("map"); MapView.focusZone(z.id); });
+        zc.appendChild(card);
+      });
+      Alerts.render(); Eco.render();
+    },
+    fact: function (k, v, s) { return h("div", { class: "fact" }, h("div", { class: "k", text: k }), h("div", { class: "v", text: v }), s ? h("div", { class: "s", text: s }) : null); },
+    personalTips: function (aqi, p) {
+      var t = [], lim = personalLimit(p);
+      if (p.asthma && aqi > 50) t.push("Lung condition: keep your reliever inhaler with you and avoid outdoor exertion today.");
+      if (p.heart && aqi > 50) t.push("Heart condition: avoid strenuous activity outdoors; stop if you feel chest discomfort.");
+      if (p.child && aqi > 75) t.push("Child: prefer indoor play" + (aqi > 150 ? " and keep school-route exposure short." : "."));
+      if (p.elderly && aqi > 75) t.push("65+: limit time outside and avoid peak traffic hours.");
+      if (p.pregnant && aqi > 75) t.push("Pregnancy: avoid busy roads; an N95 mask is a sensible precaution on poor-air days.");
+      if (p.outdoor && aqi > 100) t.push("Outdoor work: take breaks indoors and use a fitted N95 if the job allows.");
+      if (p.mask && aqi > lim * 1.5) t.push("You own an N95 — wear it outdoors today (fitted, no gaps).");
+      return t;
+    },
+    renderChart: function (c) {
+      var S = c.S, i = c.i, tz = c.tz, from = Math.max(0, i - 6), to = Math.min(S.t.length - 1, i + 24);
+      var aqi = [], labels = [], full = [], best = -1, worst = -1;
+      for (var k = from; k <= to; k++) {
+        var pos = k - from; aqi.push(S.aqi[k]); full.push(fmtDayTime(S.t[k], tz)); labels.push((k - i) % 3 === 0 ? fmtHour(S.t[k], tz) : "");
+        if (k >= i && isNum(S.aqi[k])) { if (best < 0 || S.aqi[k] < aqi[best]) best = pos; if (worst < 0 || S.aqi[k] > aqi[worst]) worst = pos; }
+      }
+      ForecastChart.set({ aqi: aqi, labels: labels, full: full, nowPos: i - from, best: best, worst: worst });
+      var cv = $("forecastChart");
+      cv.setAttribute("aria-label", "AQI chart for " + App.city.name + ". Now " + c.aqi + (best >= 0 ? ". Cleanest expected " + full[best] + " at " + Math.round(aqi[best]) + ", worst " + full[worst] + " at " + Math.round(aqi[worst]) + "." : ""));
+      var lg = $("chartLegend"); clear(lg);
+      lg.appendChild(h("span", null, h("span", { class: "dot", style: { background: cssVar("--accent") } }), "AQI"));
+      lg.appendChild(h("span", null, h("span", { class: "dot", style: { background: cssVar("--good"), borderRadius: "50%" } }), "Cleanest hour ahead"));
+      lg.appendChild(h("span", null, h("span", { class: "dot", style: { background: cssVar("--unhealthy"), borderRadius: "50%" } }), "Worst hour ahead"));
+      var tb = $("forecastTable").tBodies[0]; clear(tb);
+      for (var q = i; q <= to; q += 3) {
+        var a = S.aqi[q]; if (!isNum(a)) continue;
+        tb.appendChild(h("tr", null, h("td", { text: fmtDayTime(S.t[q], tz) }), h("td", { text: String(a) }), h("td", { text: LEVELS[levelIdx(a)].label }), h("td", { text: isNum(S.pm25[q]) ? S.pm25[q].toFixed(0) : "—" })));
+      }
+    },
+    renderPollutants: function (S, i, vals) {
+      var box = $("pollutants"); clear(box);
+      var subs = computeAqi(vals).subs, dom = S.dom[i];
+      KEYS.forEach(function (k) {
+        var v = vals[k]; if (!isNum(v)) return;
+        var ratio = v / POLL[k].who, col = ratio < 1 ? cssVar("--good") : ratio < 2 ? cssVar("--moderate") : ratio < 4 ? cssVar("--poor") : cssVar("--unhealthy");
+        var card = h("div", { class: "card pollutant" + (k === dom ? " dom" : "") },
+          h("div", { class: "lbl", text: POLL[k].label + (k === dom ? " · main driver" : "") }),
+          h("div", { class: "val", text: v >= 100 ? String(Math.round(v)) : v.toFixed(1) }),
+          h("div", { class: "unit", text: POLL[k].unit }),
+          h("div", { class: "who-bar", role: "img", "aria-label": ratio.toFixed(1) + " times the WHO guideline" }, h("div", { class: "who-fill", style: { width: clamp(ratio / 6 * 100, 3, 100) + "%", background: col } })),
+          h("div", { class: "who", text: ratio.toFixed(1) + "× WHO · AQI " + (subs[k] == null ? "—" : subs[k]) }));
+        box.appendChild(card);
+      });
+    }
+  };
+  renderers.dashboard = Dashboard.render;
+
+  /* ==================== ALERTS ==================== */
+  var Alerts = {
+    build: function () {
+      var c = cur(); if (!c || c.aqi == null) return [];
+      var st = Settings.get(), prof = Profile.get(), S = c.S, i = c.i, out = [], tz = c.tz;
+      if (st.now && c.aqi >= st.threshold) out.push({ key: "now", icon: "🚨", title: "AQI " + c.aqi + " is above your threshold (" + st.threshold + ")", desc: LEVELS[levelIdx(c.aqi)].advice });
+      if (st.fc) {
+        var mx = -1, mi = -1;
+        for (var k = i + 1; k <= Math.min(S.t.length - 1, i + 12); k++) if (isNum(S.aqi[k]) && S.aqi[k] > mx) { mx = S.aqi[k]; mi = k; }
+        if (mx >= st.threshold && c.aqi < st.threshold) out.push({ key: "fc", icon: "⚠️", title: "Spike expected around " + fmtTime(S.t[mi], tz), desc: "AQI is forecast to reach about " + mx + " (" + LEVELS[levelIdx(mx)].label + "). Plan outdoor activity before then." });
+      }
+      var wins = rankWindows(S, i, 24, 1, 1, false, tz);
+      if (wins.length) { var w = wins[0]; out.push({ key: "best", icon: "🌤️", title: "Cleanest hour in the next 24 h: " + fmtTime(S.t[w.start], tz), desc: "Expected AQI about " + Math.round(w.avgAqi) + ". Open the Best-Time Planner for activity-specific windows." }); }
+      var lim = personalLimit(prof);
+      if ((prof.asthma || prof.heart || prof.child || prof.elderly || prof.pregnant) && c.aqi > lim) out.push({ key: "personal", icon: "🩺", title: "Above your personal limit (" + lim + ")", desc: "Your health profile lowers the AQI at which outdoor exertion is advisable." });
+      if (App.data.source === "simulated") out.push({ key: "sim", icon: "🧪", title: "Simulated data in use", desc: "Live data is unreachable; values are illustrative only." });
+      return out;
+    },
+    render: function () {
+      var box = $("alerts"); clear(box);
+      var list = Alerts.build();
+      if (!list.length) box.appendChild(h("p", { class: "muted", text: "No alerts right now." }));
+      list.forEach(function (a) { box.appendChild(h("div", { class: "alert-row" }, h("span", { class: "alert-icon", "aria-hidden": "true", text: a.icon }), h("div", { class: "alert-text" }, h("strong", { text: a.title }), h("p", { text: a.desc })))); });
+      var st = Settings.get();
+      $("setThreshold").value = st.threshold; $("setThresholdVal").textContent = String(st.threshold);
+      $("setAlertNow").checked = st.now; $("setAlertFc").checked = st.fc;
+      var nb = $("notifyBtn");
+      if (!("Notification" in window)) { nb.disabled = true; nb.textContent = "Notifications unsupported"; }
+      else if (Notification.permission === "granted") { nb.textContent = "🔔 Notifications on"; nb.disabled = true; }
+      else if (Notification.permission === "denied") { nb.textContent = "Notifications blocked in browser"; nb.disabled = true; }
+    },
+    evaluate: function (silent) {
+      var list = Alerts.build().filter(function (a) { return a.key === "now" || a.key === "fc"; });
+      if (!list.length) return;
+      var a = list[0], last = Store.get("lastnotify", { key: "", ts: 0 }, function (v) { return v && typeof v.key === "string" && isNum(v.ts); });
+      if (last.key === a.key + App.city.id && Date.now() - last.ts < 3 * HOUR) return;
+      Store.set("lastnotify", { key: a.key + App.city.id, ts: Date.now() });
+      toast(a.icon + " " + a.title, true);
+      if ("Notification" in window && Notification.permission === "granted") { try { new Notification("AirWatch · " + App.city.name, { body: a.title, tag: "airwatch-alert" }); } catch (e) {} }
+    },
+    init: function () {
+      $("setThreshold").addEventListener("input", function (e) { $("setThresholdVal").textContent = e.target.value; });
+      function save() { Settings.set({ threshold: parseInt($("setThreshold").value, 10), now: $("setAlertNow").checked, fc: $("setAlertFc").checked }); if (App.data) Alerts.render(); }
+      $("setThreshold").addEventListener("change", save); $("setAlertNow").addEventListener("change", save); $("setAlertFc").addEventListener("change", save);
+      $("notifyBtn").addEventListener("click", function () {
+        if (!("Notification" in window)) return;
+        Notification.requestPermission().then(function (p) { Alerts.render(); toast(p === "granted" ? "Notifications enabled while this page is open." : "Notifications not enabled.", p !== "granted"); });
+      });
+    }
+  };
+
+  /* ==================== ECO ==================== */
+  var Eco = (function () {
+    var ITEMS = [
+      { id: "walk", icon: "🚶", t: "Walked or cycled a short trip", d: "Saves roughly 0.4 kg CO₂ vs a 2 km car trip", co2: 0.4 },
+      { id: "transit", icon: "🚌", t: "Used public transport", d: "Fewer cars, cleaner air — about 0.5 kg CO₂ saved per trip", co2: 0.5 },
+      { id: "noburn", icon: "♻️", t: "Did not burn waste", d: "Open burning releases toxic fine particles at ground level", co2: 0 },
+      { id: "tree", icon: "🌳", t: "Planted or watered a tree", d: "A mature tree absorbs up to ~22 kg CO₂ per year", co2: 0 }
+    ];
+    function data() { return Store.get("eco", {}, function (v) { return v && typeof v === "object" && !Array.isArray(v); }); }
+    function clean(d) { var o = {}; Object.keys(d).forEach(function (k) { if (/^\d{4}-\d{2}-\d{2}$/.test(k) && Array.isArray(d[k])) o[k] = d[k].filter(function (x) { return ITEMS.some(function (i) { return i.id === x; }); }); }); return o; }
+    function render() {
+      var d = clean(data()), today = localDayKey(Date.now()), done = d[today] || [];
+      var box = $("ecoList"); clear(box);
+      ITEMS.forEach(function (it) {
+        var cb = h("input", { type: "checkbox", id: "eco-" + it.id }); cb.checked = done.indexOf(it.id) >= 0;
+        cb.addEventListener("change", function () {
+          var dd = clean(data()), arr = dd[today] || []; arr = arr.filter(function (x) { return x !== it.id; }); if (cb.checked) arr.push(it.id);
+          dd[today] = arr;
+          var keys = Object.keys(dd).sort().slice(-90), o = {}; keys.forEach(function (k) { o[k] = dd[k]; }); Store.set("eco", o); render();
+        });
+        box.appendChild(h("label", { class: "check", for: "eco-" + it.id }, cb, h("span", null, h("strong", { text: it.icon + " " + it.t }), h("br"), h("span", { class: "muted", text: it.d }))));
+      });
+      var co2 = 0, acts = 0; Object.keys(d).forEach(function (k) { d[k].forEach(function (id) { acts++; co2 += ITEMS.filter(function (i) { return i.id === id; })[0].co2; }); });
+      var streak = 0, day = startOfDay(Date.now());
+      if (!(d[today] && d[today].length)) day -= 24 * HOUR;
+      while (d[localDayKey(day)] && d[localDayKey(day)].length) { streak++; day -= 24 * HOUR; }
+      var st = $("ecoStats"); clear(st);
+      [[done.length + "/" + ITEMS.length, "Done today"], [streak, "Day streak"], [acts, "Total actions"], [co2.toFixed(1), "kg CO₂ saved (est.)"]].forEach(function (x) {
+        st.appendChild(h("div", { class: "impact-item" }, h("div", { class: "num", text: String(x[0]) }), h("div", { class: "cap", text: x[1] })));
+      });
+    }
+    return { render: render };
+  })();
+
+  /* ==================== MAP ==================== */
+  var MapView = (function () {
+    var map, groups = {}, fitKey = "", idx = null, playTimer = null, fallback = false, userMarker = null, ctl = null;
+    function ensure() {
+      if (map || fallback) return;
+      if (!window.L) { fallback = true; return; }
+      try {
+        map = L.map($("leafletMap"), { minZoom: 3, maxZoom: 17 });
+        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors' }).addTo(map);
+        groups.mask = L.layerGroup().addTo(map); groups.boundary = L.layerGroup().addTo(map); groups.heat = L.layerGroup().addTo(map);
+        groups.zones = L.layerGroup().addTo(map); groups.complaints = L.layerGroup().addTo(map);
+        ctl = L.control.layers(null, { "Zone AQI markers": groups.zones, "Heat halos": groups.heat, "Community reports": groups.complaints }, { collapsed: true }).addTo(map);
+        map.setView([App.city.lat, App.city.lon], 10);
+      } catch (e) { fallback = true; map = null; }
+    }
+    function zoneAt(z, i) { return lastFinite(z.series.aqi, i); }
+    function popupNode(z, i, tz) {
+      var a = zoneAt(z, i), L_ = LEVELS[levelIdx(a)], dom = z.series.dom[i];
+      return h("div", { class: "pop" }, h("h4", { text: z.name }), h("p", { text: "AQI " + a + " — " + L_.label }), h("p", { text: "Main pollutant: " + (dom ? POLL[dom].label : "—") }),
+        h("p", { text: "PM2.5: " + (isNum(z.series.pm25[i]) ? z.series.pm25[i].toFixed(0) + " µg/m³" : "—") }), h("p", { text: fmtDayTime(z.series.t[i], tz) }));
+    }
+    function render() {
+      ensure();
+      var D = App.data, S = D.city, tz = D.tz, now = nowIndex(S.t, Date.now());
+      var slider = $("mapTime"); slider.max = String(S.t.length - 1);
+      if (idx == null || idx > S.t.length - 1 || fitKey !== App.city.id + "|" + D.zones.length) idx = now;
+      slider.value = String(idx);
+      var i = idx;
+      var vals = D.zones.map(function (z) { return zoneAt(z, i); });
+      var avg = (function () { var f = vals.filter(isNum); return f.length ? Math.round(f.reduce(function (a, b) { return a + b; }, 0) / f.length) : null; })();
+      var cityCol = avg == null ? cssVar("--accent") : levelColor(avg);
+      $("mapTimeLabel").textContent = (i === now ? "Now · " : i < now ? "Past · " : "Forecast · ") + fmtDayTime(S.t[i], tz);
+      $("mapNote").textContent = "Source: " + (D.source === "live" ? "Open-Meteo / CAMS model, hourly" : "SIMULATED demo data") + ". Each marker is a model grid cell (~11 km), so neighbouring cells can look alike — use it to compare areas and times, not individual streets. Outline © OpenStreetMap contributors" + (App.boundary.approx ? " (approximate outline)" : "") + ".";
+      var lg = $("mapLegend"); clear(lg);
+      LEVELS.forEach(function (L_) { lg.appendChild(h("span", null, h("span", { class: "dot", style: { background: cssVar("--" + L_.key) } }), L_.label + " " + L_.range)); });
+      if (map) drawLeaflet(i, vals, avg, cityCol, tz); else drawFallback(i, vals, cityCol);
+      drawAnalysis(i, now, vals, avg);
+      fitKey = App.city.id + "|" + D.zones.length;
+    }
+    function drawLeaflet(i, vals, avg, cityCol, tz) {
+      ["mask", "boundary", "heat", "zones", "complaints"].forEach(function (k) { groups[k].clearLayers(); });
+      var geom = App.boundary.geometry;
+      var world = [[-85, -180], [-85, 180], [85, 180], [85, -180]];
+      var holes = geom.coordinates.map(function (poly) { return poly[0].map(function (p) { return [p[1], p[0]]; }); });
+      L.polygon([world].concat(holes), { stroke: false, fillColor: "#0b1220", fillOpacity: document.documentElement.getAttribute("data-theme") === "dark" ? 0.5 : 0.28, interactive: false }).addTo(groups.mask);
+      L.geoJSON({ type: "Feature", properties: {}, geometry: geom }, { style: { color: cityCol, weight: 3.5, fillColor: cityCol, fillOpacity: 0.07 }, interactive: false }).addTo(groups.boundary);
+      App.data.zones.forEach(function (z, zi) {
+        var a = vals[zi]; if (a == null) return;
+        var col = levelColor(a);
+        L.circle([z.lat, z.lon], { radius: z.radiusM, stroke: false, fillColor: col, fillOpacity: 0.22, interactive: false }).addTo(groups.heat);
+        var pin = h("div", { class: "aqi-pin", text: String(a) }); pin.style.background = col;
+        var m = L.marker([z.lat, z.lon], { icon: L.divIcon({ html: pin, className: "aqi-pin-wrap", iconSize: [38, 38], iconAnchor: [19, 19] }), title: z.name + " — AQI " + a, alt: z.name + " AQI " + a, keyboard: true });
+        m.bindPopup(popupNode(z, i, tz)); m.bindTooltip(z.name, { direction: "top", offset: [0, -16] }); m._zid = z.id; m.addTo(groups.zones);
+      });
+      drawComplaintPins();
+      var key = App.city.id + "|" + App.data.zones.length;
+      if (fitKey !== key) { var bb = App.boundary.bbox; map.fitBounds([[bb[0], bb[1]], [bb[2], bb[3]]], { padding: [20, 20] }); }
+      setTimeout(function () { if (map) map.invalidateSize(); }, 50);
+    }
+    function drawComplaintPins() {
+      if (!map || !groups.complaints) return;
+      groups.complaints.clearLayers();
+      Complaints.all().forEach(function (c) {
+        if (c.lat == null) return;
+        var m = L.circleMarker([c.lat, c.lon], { radius: 8, color: "#fff", weight: 2, fillColor: CCOLOR[c.type], fillOpacity: 0.95 });
+        m.bindPopup(h("div", { class: "pop" }, h("h4", { text: CICON[c.type] + " " + CLABEL[c.type] }), h("p", { text: c.location }), h("p", { text: c.votes + " supporter(s) · " + c.status })));
+        m.addTo(groups.complaints);
+      });
+    }
+    function drawFallback(i, vals, cityCol) {
+      var host = $("leafletMap"); clear(host); host.style.height = "auto";
+      var bb = App.boundary.bbox, W = 800, H = 520, pad = 30, midLat = (bb[0] + bb[2]) / 2, k = Math.cos(midLat * Math.PI / 180);
+      var spanX = (bb[3] - bb[1]) * k, spanY = bb[2] - bb[0], sc = Math.min((W - 2 * pad) / spanX, (H - 2 * pad) / spanY);
+      function px(lon, lat) { return [pad + ((lon - bb[1]) * k) * sc + (W - 2 * pad - spanX * sc) / 2, H - pad - (lat - bb[0]) * sc - (H - 2 * pad - spanY * sc) / 2]; }
+      var svg = sv("svg", { viewBox: "0 0 " + W + " " + H, class: "fallback-map", role: "img", "aria-label": "City outline with zone AQI values (offline map)" });
+      var d = "";
+      App.boundary.geometry.coordinates.forEach(function (poly) { poly.forEach(function (ring) { ring.forEach(function (p, n) { var q = px(p[0], p[1]); d += (n ? "L" : "M") + q[0].toFixed(1) + " " + q[1].toFixed(1); }); d += "Z"; }); });
+      svg.appendChild(sv("path", { d: d, fill: cityCol, "fill-opacity": 0.12, stroke: cityCol, "stroke-width": 3, "fill-rule": "evenodd" }));
+      App.data.zones.forEach(function (z, zi) {
+        var a = vals[zi]; if (a == null) return; var q = px(z.lon, z.lat), col = levelColor(a);
+        svg.appendChild(sv("circle", { cx: q[0], cy: q[1], r: 20, fill: col, stroke: "#fff", "stroke-width": 2.5 }));
+        svg.appendChild(sv("text", { x: q[0], y: q[1] + 4, "text-anchor": "middle", fill: "#fff", "font-weight": 800, "font-size": 12 }, String(a)));
+        svg.appendChild(sv("text", { x: q[0], y: q[1] + 38, "text-anchor": "middle", fill: cssVar("--text"), "font-size": 11, "font-weight": 600 }, z.name));
+      });
+      host.appendChild(svg);
+    }
+    function drawAnalysis(i, now, vals, avg) {
+      var D = App.data, S = D.city, tz = D.tz;
+      $("analysisWhen").textContent = "· " + fmtDayTime(S.t[i], tz);
+      var rows = D.zones.map(function (z, zi) { return { z: z, a: vals[zi] }; }).filter(function (r) { return r.a != null; });
+      var box = $("mapStats"); clear(box);
+      if (!rows.length) return;
+      var sorted = rows.slice().sort(function (a, b) { return b.a - a.a; });
+      var worst = sorted[0], best = sorted[sorted.length - 1];
+      var poorShare = Math.round(rows.filter(function (r) { return r.a > 100; }).length / rows.length * 100);
+      function sc(big, cap, col) { var b = h("div", { class: "big", text: String(big) }); if (col) b.style.color = col; return h("div", { class: "card stat-card" }, b, h("div", { class: "cap", text: cap })); }
+      box.appendChild(sc(avg, "City average AQI · " + LEVELS[levelIdx(avg)].label, levelColor(avg)));
+      box.appendChild(sc(worst.a, "Highest: " + worst.z.name, levelColor(worst.a)));
+      box.appendChild(sc(best.a, "Lowest: " + best.z.name, levelColor(best.a)));
+      box.appendChild(sc(worst.a - best.a, "Spread across the city"));
+      box.appendChild(sc(poorShare + "%", "Zones above AQI 100"));
+      var ins = []; var L_ = LEVELS[levelIdx(avg)];
+      ins.push(["📊", "City-wide AQI is " + avg + " (" + L_.label + "). " + (worst.a - best.a >= 25 ? worst.z.name + " is " + (worst.a - best.a) + " points worse than " + best.z.name + "." : "Conditions are fairly uniform across the city (spread " + (worst.a - best.a) + ").")]);
+      var dom = S.dom[i]; if (dom) { var cnt = {}; rows.forEach(function (r) { var dz = r.z.series.dom[i]; if (dz) cnt[dz] = (cnt[dz] || 0) + 1; }); ins.push(["🧪", POLL[dom].label + " is the main driver city-wide" + (cnt[dom] ? " (leading in " + cnt[dom] + " of " + rows.length + " zones)." : ".") + " Its sub-index is " + computeAqi(valuesAt(S, i)).subs[dom] + "."]); }
+      if (isNum(S.aqi[i - 24]) && isNum(S.aqi[i])) { var dlt = S.aqi[i] - S.aqi[i - 24]; ins.push([dlt > 10 ? "📈" : dlt < -10 ? "📉" : "➖", "Compared with the same hour 24 h earlier, AQI is " + (Math.abs(dlt) <= 10 ? "about the same" : dlt > 0 ? dlt + " points higher" : Math.abs(dlt) + " points lower") + "."]); }
+      var mx = -1, mn = 1e9, mxi = -1, mni = -1;
+      for (var k = i; k < Math.min(S.t.length, i + 24); k++) if (isNum(S.aqi[k])) { if (S.aqi[k] > mx) { mx = S.aqi[k]; mxi = k; } if (S.aqi[k] < mn) { mn = S.aqi[k]; mni = k; } }
+      if (mxi >= 0) ins.push(["🕒", "In the 24 h from this moment, the cleanest time is around " + fmtTime(S.t[mni], tz) + " (AQI ~" + mn + ") and the dirtiest around " + fmtTime(S.t[mxi], tz) + " (AQI ~" + mx + ")."]);
+      var comp = Complaints.all().filter(function (c) { return c.city === App.city.id; });
+      if (comp.length) ins.push(["📢", comp.length + " community report(s) in " + App.city.name + ": " + comp.filter(function (c) { return c.status !== "resolved"; }).length + " still open."]);
+      ins.push(["ℹ️", "Scale: India CPCB National AQI (same bands as aqi.in). Values here are model estimates on a grid, computed instantaneously rather than 24 h-averaged, so they can differ from official station readings."]);
+      var ul = $("insights"); clear(ul);
+      ins.forEach(function (x) { ul.appendChild(h("li", null, h("span", { class: "ic", "aria-hidden": "true", text: x[0] }), h("span", { text: x[1] }))); });
+      var zc = $("mapZones"); clear(zc);
+      sorted.forEach(function (r) {
+        var card = h("button", { class: "card station", type: "button", "aria-label": "Show " + r.z.name + " on map" },
+          h("div", null, h("div", { class: "name", text: r.z.name }), h("div", { class: "sub", text: LEVELS[levelIdx(r.a)].label + " · " + (r.z.series.dom[i] ? POLL[r.z.series.dom[i]].label : "—") + " · PM2.5 " + (isNum(r.z.series.pm25[i]) ? r.z.series.pm25[i].toFixed(0) : "—") })), pill(String(r.a), r.a));
+        card.addEventListener("click", function () { focusZone(r.z.id); });
+        zc.appendChild(card);
+      });
+    }
+    function focusZone(id) {
+      if (!map) { return; }
+      groups.zones.eachLayer(function (m) { if (m._zid === id) { map.flyTo(m.getLatLng(), Math.max(map.getZoom(), 12)); m.openPopup(); } });
+      var el = $("leafletMap"); if (el && el.scrollIntoView) el.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
+    function setIndex(v) { idx = v; render(); }
+    function stopPlay() { clearInterval(playTimer); playTimer = null; var b = $("mapPlay"); b.textContent = "▶ Play timeline"; b.setAttribute("aria-pressed", "false"); }
+    function init() {
+      $("mapTime").addEventListener("input", function (e) { setIndex(parseInt(e.target.value, 10) || 0); });
+      $("mapNow").addEventListener("click", function () { stopPlay(); idx = null; if (App.data) render(); });
+      $("mapPlay").addEventListener("click", function () {
+        if (playTimer) { stopPlay(); return; }
+        var b = $("mapPlay"); b.textContent = "⏸ Pause"; b.setAttribute("aria-pressed", "true");
+        playTimer = setInterval(function () { if (!App.data || App.tab !== "map") { stopPlay(); return; } var n = App.data.city.t.length; setIndex(((idx == null ? 0 : idx) + 1) % n); }, 450);
+      });
+      $("mapLocate").addEventListener("click", function () {
+        if (!navigator.geolocation) { toast("Geolocation is not available in this browser.", true); return; }
+        toast("Locating… (your position never leaves your device)");
+        navigator.geolocation.getCurrentPosition(function (p) {
+          var la = p.coords.latitude, lo = p.coords.longitude;
+          if (!App.data) return;
+          var near = null, nd = 1e9; App.data.zones.forEach(function (z) { var d = haversineKm(la, lo, z.lat, z.lon); if (d < nd) { nd = d; near = z; } });
+          var inside = inGeom(App.boundary.geometry, lo, la);
+          if (map) { if (userMarker) map.removeLayer(userMarker); userMarker = L.circleMarker([la, lo], { radius: 9, color: "#fff", weight: 3, fillColor: "#0b5ed7", fillOpacity: 1 }).addTo(map).bindPopup("You are here"); map.flyTo([la, lo], Math.max(map.getZoom(), 12)); }
+          var a = near ? lastFinite(near.series.aqi, nowIndex(App.data.city.t, Date.now())) : null;
+          toast(inside ? "You are in " + App.city.name + ". Nearest cell: " + (near ? near.name : "—") + ", AQI " + a + "." : "You appear to be outside " + App.city.name + " (nearest cell " + Math.round(nd) + " km away).");
+        }, function () { toast("Could not get your location.", true); }, { timeout: 10000, maximumAge: 60000 });
+      });
+    }
+    function onShow() { if (map) setTimeout(function () { map.invalidateSize(); }, 30); }
+    return { render: render, init: init, focusZone: focusZone, onShow: onShow, drawComplaintPins: drawComplaintPins, reset: function () { idx = null; stopPlay(); } };
+  })();
+  renderers.map = MapView.render;
+
+  /* ==================== SMART TOOLS ==================== */
+  var Tools = (function () {
+    var whatif = { traffic: 0, dust: 0, burning: 0, industry: 0 };
+    function planner() {
+      var c = cur(), box = $("plannerOut"); clear(box);
+      var act = ACT[$("plAct").value] || ACT.walk, len = clamp(parseInt($("plDur").value, 10) || 2, 1, 4);
+      var isVent = $("plAct").value === "vent", skip = $("plNight").checked && !isVent;
+      if (isVent) len = 1;
+      var wins = rankWindows(c.S, c.i, 24, len, act.m, skip, c.tz);
+      if (!wins.length) { box.appendChild(h("p", { class: "muted", text: "Not enough forecast data for this window." })); return; }
+      var nowWin = rankWindows(c.S, c.i, len, len, act.m, false, c.tz)[0];
+      var best = wins[0], worst = wins[wins.length - 1], lim = personalLimit(Profile.get());
+      function row(w, cls, title) {
+        var end = c.S.t[w.start + w.len - 1] + HOUR;
+        return h("div", { class: "win " + cls }, h("div", { class: "t" }, title + ": " + fmtDay(c.S.t[w.start], c.tz) + " " + fmtTime(c.S.t[w.start], c.tz) + " – " + fmtTime(end, c.tz), h("small", { text: "avg AQI " + Math.round(w.avgAqi) + " · PM2.5 " + w.avgPm.toFixed(0) + " µg/m³" })), pill(String(Math.round(w.avgAqi)), w.avgAqi));
+      }
+      box.appendChild(row(best, "best", "✅ Best"));
+      if (wins.length > 2) box.appendChild(row(wins[1], "", "2nd best"));
+      box.appendChild(row(worst, "worst", "⛔ Avoid"));
+      if (nowWin && !isVent) {
+        var save = Math.round((1 - best.dose / nowWin.dose) * 100), saveW = Math.round((1 - best.dose / worst.dose) * 100);
+        box.appendChild(h("p", { style: { marginTop: "12px", fontSize: ".92rem" }, text: save > 3 ? "Going at the best time instead of starting right now cuts your inhaled particle dose by about " + save + "% (and by " + saveW + "% vs the worst slot)." : "Starting right now is already close to the best option — your dose differs by only " + Math.max(0, save) + "%." }));
+      }
+      if (best.avgAqi > lim) box.appendChild(h("p", { class: "muted", style: { marginTop: "6px" }, text: "Even the best window is above your personal limit (AQI " + lim + "). " + (isVent ? "Ventilate briefly, or use a purifier." : "Prefer an indoor alternative or wear a fitted N95.") }));
+    }
+    function profileOut() {
+      var c = cur(), p = Profile.get(), box = $("profileOut"); clear(box);
+      var lim = personalLimit(p);
+      box.appendChild(h("div", { class: "facts" }, Dashboard.fact("Your outdoor limit", "AQI " + lim, "standard adult: 100"), c && c.aqi != null ? Dashboard.fact("Risk right now", personalRisk(c.aqi, p).label.replace(" for you", ""), "AQI " + c.aqi + " vs limit " + lim) : null));
+      if (c && c.aqi != null) { var t = Dashboard.personalTips(c.aqi, p); if (t.length) box.appendChild(h("ul", { class: "muted", style: { margin: "10px 0 0 18px" } }, t.map(function (x) { return h("li", { text: x }); }))); }
+    }
+    function fp() {
+      var c = cur(), box = $("fpOut"); clear(box);
+      var vals = valuesAt(c.S, c.i), shares = fingerprint(vals, localHour(c.S.t[c.i], c.tz));
+      var sorted = SOURCES.slice().sort(function (a, b) { return shares[b.id] - shares[a.id]; });
+      sorted.forEach(function (s, n) {
+        var pct = Math.round(shares[s.id] * 100);
+        box.appendChild(h("div", { class: "bar-row" }, h("span", { class: "bar-label", text: s.icon + " " + s.label, title: s.label }), h("div", { class: "bar-track" }, h("div", { class: "bar-fill", style: { width: pct + "%", background: n === 0 ? cssVar("--accent") : cssVar("--text-muted") } })), h("span", { class: "bar-value", text: pct + "%" })));
+      });
+      var ratio = vals.pm10 > 0 ? (vals.pm25 / vals.pm10) : null;
+      box.appendChild(h("p", { class: "muted", style: { marginTop: "8px" }, text: "Most likely: " + sorted[0].label + ". " + (ratio != null ? "PM2.5/PM10 ratio is " + ratio.toFixed(2) + " (" + (ratio > 0.6 ? "mostly fine particles from combustion" : ratio < 0.4 ? "mostly coarse dust" : "a mix of fine and coarse") + ")." : "") }));
+    }
+    function whatifSliders() {
+      var box = $("whatifSliders"); if (box.firstChild) return;
+      [["traffic", "🚗 Cut vehicle emissions"], ["dust", "🏗️ Control road & construction dust"], ["burning", "🔥 Stop waste / biomass burning"], ["industry", "🏭 Cut industrial emissions"]].forEach(function (x) {
+        var out = h("span", { text: "0%" }), inp = h("input", { type: "range", min: "0", max: "100", step: "5", value: "0", id: "wi-" + x[0], "aria-label": x[1] });
+        inp.addEventListener("input", function () { whatif[x[0]] = parseInt(inp.value, 10) / 100; out.textContent = inp.value + "%"; whatifOut(); });
+        box.appendChild(h("div", { class: "slider-row" }, h("div", { class: "top" }, h("label", { for: "wi-" + x[0], text: x[1] }), out), inp));
+      });
+    }
+    function whatifOut() {
+      var c = cur(), box = $("whatifOut"); clear(box); if (!c) return;
+      var vals = valuesAt(c.S, c.i), shares = fingerprint(vals, localHour(c.S.t[c.i], c.tz)), now = computeAqi(vals).aqi, proj = projectScenario(vals, shares, whatif).aqi;
+      function side(a, cap) { var n = h("div", { class: "n", text: String(a) }); n.style.color = levelColor(a); return h("div", null, n, h("div", { class: "muted", text: cap + " · " + LEVELS[levelIdx(a)].label })); }
+      box.appendChild(h("div", { class: "big-result" }, side(now, "Now"), h("div", { class: "arrow", "aria-hidden": "true", text: "→" }), side(proj, "With actions")));
+      var any = Object.keys(whatif).some(function (k) { return whatif[k] > 0; });
+      box.appendChild(h("p", { class: "muted", style: { marginTop: "8px" }, text: any ? "Indicative: AQI would fall by about " + (now - proj) + " points (" + Math.round((now - proj) / Math.max(1, now) * 100) + "%)." : "Move a slider to test a policy." }));
+    }
+    var DIARY_VALID = function (e) { return e && typeof e.id === "string" && /^\d{4}-\d{2}-\d{2}$/.test(e.day) && isNum(e.start) && isNum(e.hours) && ACT[e.act] && typeof e.city === "string"; };
+    function diary() {
+      var c = cur(), box = $("diaryOut"); clear(box);
+      var entries = Store.get("diary", [], Array.isArray).filter(DIARY_VALID).slice(0, 60);
+      var perDay = {}, total = 0, saved = 0, used = 0;
+      entries.forEach(function (e) {
+        if (e.city !== App.city.id) return;
+        var dayStart = new Date(e.day + "T00:00:00").getTime(), cg = 0, raw = 0;
+        for (var hh = e.start; hh < e.start + e.hours; hh++) {
+          var target = dayStart + hh * HOUR, k = -1;
+          for (var q = 0; q < c.S.t.length; q++) if (Math.abs(c.S.t[q] - target) <= 31 * 60000) { k = q; break; }
+          if (k < 0 || target > Date.now() || !isNum(c.S.pm25[k])) continue;
+          var base = cigsPerHour(c.S.pm25[k], ACT[e.act].m); raw += base; cg += e.mask ? base * MASK_FACTOR : base;
+        }
+        perDay[e.day] = (perDay[e.day] || 0) + cg; total += cg; saved += raw - cg; used++;
+      });
+      var days = []; for (var d = 6; d >= 0; d--) days.push(localDayKey(startOfDay(Date.now()) - d * 24 * HOUR + 12 * HOUR));
+      var maxV = Math.max(0.05, Math.max.apply(null, days.map(function (k) { return perDay[k] || 0; })));
+      box.appendChild(h("div", { class: "facts" }, Dashboard.fact("Last 7 days", total.toFixed(2), "cigarette-equivalents"), Dashboard.fact("Avoided by masks", saved.toFixed(2), "cigarette-equivalents")));
+      days.forEach(function (k) {
+        var v = perDay[k] || 0, lbl = fmt(undefined, { weekday: "short" }).format(new Date(k + "T12:00:00"));
+        box.appendChild(h("div", { class: "bar-row", style: { margin: "6px 0" } }, h("span", { class: "bar-label", style: { flex: "0 0 50px" }, text: lbl }), h("div", { class: "bar-track" }, h("div", { class: "bar-fill", style: { width: (v / maxV * 100) + "%", background: cssVar("--accent") } })), h("span", { class: "bar-value", text: v.toFixed(2) })));
+      });
+      if (!used) box.appendChild(h("p", { class: "muted", text: "No entries for " + App.city.name + " yet. Add one on the left." }));
+      var list = h("div", { style: { marginTop: "10px" } });
+      entries.filter(function (e) { return e.city === App.city.id; }).slice(0, 6).forEach(function (e) {
+        var del = h("button", { class: "btn-secondary btn-small", type: "button", "aria-label": "Delete diary entry", text: "✕" });
+        del.addEventListener("click", function () { Store.set("diary", entries.filter(function (x) { return x.id !== e.id; })); diary(); });
+        list.appendChild(h("div", { class: "hot-zone" }, h("div", { class: "info" }, h("strong", { text: e.day + " · " + e.start + ":00 · " + e.hours + " h" }), h("small", { text: ACT[e.act].label + (e.mask ? " · N95" : "") })), del));
+      });
+      box.appendChild(list);
+    }
+    function initDiary() {
+      var daySel = $("dyDay"); for (var d = 0; d < 7; d++) { var ms = startOfDay(Date.now()) - d * 24 * HOUR + 12 * HOUR; daySel.appendChild(h("option", { value: localDayKey(ms), text: (d === 0 ? "Today" : d === 1 ? "Yesterday" : fmtDay(ms)) })); }
+      var st = $("dyStart"); for (var hh = 0; hh < 24; hh++) st.appendChild(h("option", { value: String(hh), text: String(hh).padStart(2, "0") + ":00" }));
+      st.value = "8";
+      var as = $("dyAct"); ["walk", "commute", "cycle", "run", "kids", "rest"].forEach(function (k) { as.appendChild(h("option", { value: k, text: ACT[k].label })); });
+      $("diaryForm").addEventListener("submit", function (e) {
+        e.preventDefault();
+        var hrs = parseInt($("dyHours").value, 10), start = parseInt($("dyStart").value, 10), act = $("dyAct").value, day = $("dyDay").value, err = $("dyErr");
+        if (!isNum(hrs) || hrs < 1 || hrs > 12) { err.textContent = "Hours outside must be between 1 and 12."; return; }
+        if (start + hrs > 24) { err.textContent = "The entry cannot run past midnight — split it into two days."; return; }
+        if (!ACT[act] || !/^\d{4}-\d{2}-\d{2}$/.test(day)) { err.textContent = "Invalid entry."; return; }
+        err.textContent = "";
+        var list = Store.get("diary", [], Array.isArray).filter(DIARY_VALID); list.unshift({ id: uid(), day: day, start: start, hours: hrs, act: act, mask: $("dyMask").checked, city: App.city.id });
+        Store.set("diary", list.slice(0, 60)); toast("Added to your diary."); if (App.data) diary();
+      });
+    }
+    function render() {
+      planner(); profileOut(); fp(); whatifSliders(); whatifOut(); diary();
+    }
+    function init() {
+      var pa = $("plAct"); ["walk", "run", "cycle", "commute", "kids", "vent"].forEach(function (k) { pa.appendChild(h("option", { value: k, text: ACT[k].label })); });
+      ["plAct", "plDur", "plNight"].forEach(function (id) { $(id).addEventListener("change", function () { if (App.data) planner(); }); });
+      document.querySelectorAll("[data-prof]").forEach(function (cb) {
+        var p = Profile.get(); cb.checked = !!p[cb.getAttribute("data-prof")];
+        cb.addEventListener("change", function () { var o = Profile.get(); o[cb.getAttribute("data-prof")] = cb.checked; Profile.set(o); if (App.data) { invalidateAll(); } });
+      });
+      initDiary();
+    }
+    return { render: render, init: init };
+  })();
+  renderers.tools = Tools.render;
+
+  /* ==================== COMPLAINTS UI ==================== */
+  var Picker = (function () {
+    var map, marker, pos = null;
+    function set(lat, lon) {
+      pos = { lat: +lat.toFixed(5), lon: +lon.toFixed(5) };
+      if (map) { if (marker) marker.setLatLng([lat, lon]); else marker = L.marker([lat, lon]).addTo(map); }
+      $("pickInfo").textContent = "Pinned at " + pos.lat + ", " + pos.lon;
+    }
+    function clearPin() { pos = null; if (marker && map) { map.removeLayer(marker); marker = null; } $("pickInfo").textContent = "No pin set."; }
+    function onShow() {
+      var el = $("pickMap");
+      if (!window.L) { el.style.display = "none"; return; }
+      if (!map) {
+        map = L.map(el, { minZoom: 3, maxZoom: 18 }).setView([App.city.lat, App.city.lon], 11);
+        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>' }).addTo(map);
+        map.on("click", function (e) { set(e.latlng.lat, e.latlng.lng); });
+      }
+      if (App.boundary && !pos) { var bb = App.boundary.bbox; map.fitBounds([[bb[0], bb[1]], [bb[2], bb[3]]]); }
+      setTimeout(function () { map.invalidateSize(); }, 40);
+    }
+    function init() {
+      $("pickClear").addEventListener("click", clearPin);
+      $("pickLocate").addEventListener("click", function () {
+        if (!navigator.geolocation) { toast("Geolocation is not available.", true); return; }
+        navigator.geolocation.getCurrentPosition(function (p) { set(p.coords.latitude, p.coords.longitude); if (map) map.setView([p.coords.latitude, p.coords.longitude], 15); }, function () { toast("Could not get your location.", true); }, { timeout: 10000 });
+      });
+    }
+    return { init: init, onShow: onShow, get: function () { return pos; }, clear: clearPin };
+  })();
+
+  var ComplaintsView = {
+    render: function () {
+      var list = Complaints.all(), sort = $("cSort").value, filt = $("cFilter").value;
+      if (filt !== "all") list = list.filter(function (c) { return c.status === filt; });
+      list.sort(sort === "votes" ? function (a, b) { return b.votes - a.votes || Date.parse(b.time) - Date.parse(a.time); } : function (a, b) { return Date.parse(b.time) - Date.parse(a.time); });
+      var box = $("complaintList"); clear(box);
+      if (!list.length) { box.appendChild(h("p", { class: "muted", text: "No reports to show yet." })); MapView.drawComplaintPins(); return; }
+      list.slice(0, 15).forEach(function (c) {
+        var voted = Complaints.hasVoted(c.id);
+        var vb = h("button", { class: "btn-secondary btn-small", type: "button", "aria-label": "I see this too (" + c.votes + ")", disabled: voted, text: (voted ? "✔ " : "👍 ") + "I see this too · " + c.votes });
+        vb.addEventListener("click", function () { if (Complaints.vote(c.id)) { ComplaintsView.render(); toast("Thanks — your support was counted."); } });
+        box.appendChild(h("div", { class: "complaint-item" }, h("div", { class: "complaint-icon", "aria-hidden": "true", text: CICON[c.type] }),
+          h("div", { class: "complaint-body" }, h("strong", { text: CLABEL[c.type] }), h("p", { text: c.location + (c.description ? " — " + c.description : "") }),
+            h("div", { class: "complaint-meta" }, h("span", { class: "status-badge status-" + c.status, text: c.status === "pending" ? "Pending" : c.status === "progress" ? "In progress" : "Resolved" }),
+              h("span", { class: "complaint-time", text: new Date(c.time).toLocaleString() }), c.lat != null ? h("span", { class: "complaint-time", text: "📍 pinned" }) : null, vb))));
+      });
+      MapView.drawComplaintPins();
+    },
+    submit: function (e) {
+      e.preventDefault();
+      var err = $("cErr"); err.textContent = "";
+      if ($("cWebsite").value) return;
+      var name = sanitizeText($("cName").value, 60), type = $("cType").value, loc = sanitizeText($("cLocation").value, 100), desc = sanitizeText($("cDescription").value, 400);
+      if (CTYPES.indexOf(type) < 0) { err.textContent = "Please choose a type of pollution."; return; }
+      if (loc.length < 3) { err.textContent = "Please describe the location (at least 3 characters)."; return; }
+      var rl = Complaints.rateCheck(); if (!rl.ok) { err.textContent = rl.msg; return; }
+      var dayAgo = Date.now() - 24 * HOUR;
+      if (Complaints.all().some(function (c) { return c.type === type && c.location.toLowerCase() === loc.toLowerCase() && Date.parse(c.time) > dayAgo; })) { err.textContent = "A similar report for this place already exists today. Use “I see this too” instead."; return; }
+      var p = Picker.get();
+      Complaints.add({ name: name, type: type, location: loc, description: desc, lat: p ? p.lat : null, lon: p ? p.lon : null, city: App.city.id });
+      rl.log(); $("complaintForm").reset(); Picker.clear();
+      ComplaintsView.render(); invalidateOthers(); toast("✅ Report submitted. Thank you!"); announce("Report submitted.");
+    }
+  };
+  function invalidateOthers() { dirty.analytics = true; dirty.admin = true; dirty.map = true; }
+  renderers.complaints = ComplaintsView.render;
+
+  /* ==================== ANALYTICS ==================== */
+  var Analytics = {
+    render: function () {
+      var c = cur(), D = App.data, S = c.S, i = c.i, tz = c.tz, comp = Complaints.all();
+      var box = $("anStats"); clear(box);
+      function sc(big, cap, col) { var b = h("div", { class: "big", text: String(big) }); if (col) b.style.color = col; return h("div", { class: "card stat-card" }, b, h("div", { class: "cap", text: cap })); }
+      var vals = valuesAt(S, i);
+      box.appendChild(sc(c.aqi == null ? "—" : c.aqi, "AQI now · " + (c.aqi == null ? "" : LEVELS[levelIdx(c.aqi)].label), c.aqi == null ? null : levelColor(c.aqi)));
+      var good = 0, daysSet = {}; S.t.forEach(function (ms, k) { if (k <= i && isNum(S.aqi[k])) { var dk = dayKeyTz(ms, tz); daysSet[dk] = daysSet[dk] || []; daysSet[dk].push(S.aqi[k]); } });
+      Object.keys(daysSet).forEach(function (k) { var a = daysSet[k]; if (a.reduce(function (x, y) { return x + y; }, 0) / a.length <= 100) good++; });
+      box.appendChild(sc(good + "/" + Object.keys(daysSet).length, "Days at or below AQI 100 (last week)"));
+      box.appendChild(sc(isNum(vals.pm25) ? (vals.pm25 / 15).toFixed(1) + "×" : "—", "PM2.5 vs WHO guideline"));
+      box.appendChild(sc(comp.length, "Community reports"));
+      box.appendChild(sc(comp.filter(function (x) { return x.status === "resolved"; }).length, "Resolved"));
+      Analytics.rank(); Analytics.zoneBars(i); Analytics.trend(S, i, tz); Analytics.hourly(S, i, tz); Analytics.donut(comp); Analytics.zoneComplaints(i, comp);
+    },
+    rank: function () {
+      var box = $("rankList");
+      Air.ranking().then(function (rows) {
+        clear(box); var max = rows[0] ? rows[0].aqi : 1;
+        rows.forEach(function (r) {
+          var b = h("button", { class: "bar-row", type: "button", "aria-label": r.city.name + " AQI " + r.aqi + ". Open city." }, h("span", { class: "bar-label", text: r.city.name }),
+            h("div", { class: "bar-track" }, h("div", { class: "bar-fill", style: { width: (r.aqi / max * 100) + "%", background: levelColor(r.aqi) } })), h("span", { class: "bar-value", text: String(r.aqi) }));
+          b.addEventListener("click", function () { switchCity(r.city); showTab("dashboard"); });
+          box.appendChild(b);
+        });
+        box.appendChild(h("p", { class: "muted", text: "City-centre model values, same CPCB scale. Most polluted at the top." }));
+      }, function () { clear(box); box.appendChild(h("p", { class: "muted", text: "City ranking needs a network connection to the air-quality service." })); });
+    },
+    zoneBars: function (i) {
+      var box = $("zoneBarChart"); clear(box);
+      var rows = App.data.zones.map(function (z) { return { n: z.name, a: lastFinite(z.series.aqi, i), id: z.id }; }).filter(function (r) { return r.a != null; }).sort(function (a, b) { return b.a - a.a; });
+      var max = rows.length ? rows[0].a : 1;
+      rows.forEach(function (r) {
+        var b = h("button", { class: "bar-row", type: "button", "aria-label": r.n + " AQI " + r.a + ". Show on map." }, h("span", { class: "bar-label", text: r.n }), h("div", { class: "bar-track" }, h("div", { class: "bar-fill", style: { width: (r.a / max * 100) + "%", background: levelColor(r.a) } })), h("span", { class: "bar-value", text: String(r.a) }));
+        b.addEventListener("click", function () { showTab("map"); MapView.focusZone(r.id); }); box.appendChild(b);
+      });
+    },
+    trend: function (S, i, tz) {
+      var svg = $("trendChart"); clear(svg);
+      var byDay = {}, order = [];
+      S.t.forEach(function (ms, k) { if (k > i || !isNum(S.aqi[k])) return; var dk = dayKeyTz(ms, tz); if (!byDay[dk]) { byDay[dk] = { ms: ms, v: [] }; order.push(dk); } byDay[dk].v.push(S.aqi[k]); });
+      var days = order.slice(-7).map(function (k) { var v = byDay[k].v; return { ms: byDay[k].ms, avg: Math.round(v.reduce(function (a, b) { return a + b; }, 0) / v.length), max: Math.max.apply(null, v) }; });
+      var lg = $("trendLegend"); clear(lg);
+      lg.appendChild(h("span", null, h("span", { class: "dot", style: { background: cssVar("--accent") } }), "Daily average")); lg.appendChild(h("span", null, h("span", { class: "dot", style: { background: cssVar("--poor") } }), "Daily peak"));
+      if (days.length < 2) return;
+      var W = 800, H = 260, pL = 50, pR = 20, pT = 20, pB = 36, cW = W - pL - pR, cH = H - pT - pB, maxV = Math.max(120, Math.max.apply(null, days.map(function (d) { return d.max; })) * 1.1);
+      function x(k) { return pL + k / (days.length - 1) * cW; } function y(v) { return pT + cH - v / maxV * cH; }
+      for (var g = 0; g <= 4; g++) { var gv = maxV * g / 4; svg.appendChild(sv("line", { x1: pL, x2: W - pR, y1: y(gv), y2: y(gv), stroke: cssVar("--border") })); svg.appendChild(sv("text", { x: 6, y: y(gv) + 4, "font-size": 11, fill: cssVar("--text-muted") }, String(Math.round(gv)))); }
+      [["max", cssVar("--poor")], ["avg", cssVar("--accent")]].forEach(function (s) {
+        var d = days.map(function (p, k) { return (k ? "L" : "M") + x(k).toFixed(1) + " " + y(p[s[0]]).toFixed(1); }).join(" ");
+        svg.appendChild(sv("path", { d: d, fill: "none", stroke: s[1], "stroke-width": 3, "stroke-linejoin": "round" }));
+        days.forEach(function (p, k) { var ci = sv("circle", { cx: x(k), cy: y(p[s[0]]), r: 5, fill: s[1], stroke: "#fff", "stroke-width": 2 }); ci.appendChild(sv("title", null, fmtDay(p.ms, tz) + " " + s[0] + ": " + p[s[0]])); svg.appendChild(ci); });
+      });
+      days.forEach(function (p, k) { svg.appendChild(sv("text", { x: x(k), y: H - 12, "text-anchor": "middle", "font-size": 11, fill: cssVar("--text-muted") }, fmt(tz, { weekday: "short" }).format(p.ms))); });
+    },
+    hourly: function (S, i, tz) {
+      var svg = $("hourChart"); clear(svg);
+      var sum = new Array(24).fill(0), n = new Array(24).fill(0);
+      S.t.forEach(function (ms, k) { if (k > i || !isNum(S.aqi[k])) return; var hr = localHour(ms, tz); sum[hr] += S.aqi[k]; n[hr]++; });
+      var avg = sum.map(function (s, k) { return n[k] ? s / n[k] : null; }), vals = avg.filter(isNum); if (!vals.length) return;
+      var W = 800, H = 220, pL = 40, pB = 30, pT = 12, cW = W - pL - 10, cH = H - pT - pB, maxV = Math.max.apply(null, vals) * 1.1, bw = cW / 24;
+      var minV = Math.min.apply(null, vals);
+      avg.forEach(function (v, k) {
+        if (v == null) return; var bh = v / maxV * cH;
+        var r = sv("rect", { x: pL + k * bw + 2, y: pT + cH - bh, width: bw - 4, height: bh, rx: 3, fill: levelColor(v), opacity: v === minV ? 1 : 0.8 }); r.appendChild(sv("title", null, String(k).padStart(2, "0") + ":00 — avg AQI " + Math.round(v))); svg.appendChild(r);
+        if (k % 3 === 0) svg.appendChild(sv("text", { x: pL + k * bw + bw / 2, y: H - 10, "text-anchor": "middle", "font-size": 11, fill: cssVar("--text-muted") }, String(k).padStart(2, "0")));
+      });
+      svg.appendChild(sv("text", { x: 6, y: pT + 10, "font-size": 11, fill: cssVar("--text-muted") }, String(Math.round(maxV))));
+      var bestH = avg.indexOf(minV);
+      svg.appendChild(sv("text", { x: W - 10, y: pT + 12, "text-anchor": "end", "font-size": 12, "font-weight": 700, fill: cssVar("--good") }, "Cleanest hour on average: " + String(bestH).padStart(2, "0") + ":00"));
+    },
+    donut: function (comp) {
+      var svg = $("donutChart"), lg = $("donutLegend"); clear(svg); clear(lg);
+      var counts = {}; CTYPES.forEach(function (t) { counts[t] = 0; }); comp.forEach(function (c) { counts[c.type]++; });
+      var total = comp.length, cx = 100, cy = 100, r = 70, circ = 2 * Math.PI * r, off = 0;
+      svg.appendChild(sv("circle", { cx: cx, cy: cy, r: r, fill: "none", stroke: cssVar("--border"), "stroke-width": 30 }));
+      if (total) CTYPES.forEach(function (t) {
+        var len = counts[t] / total * circ; if (!len) return;
+        svg.appendChild(sv("circle", { cx: cx, cy: cy, r: r, fill: "none", stroke: CCOLOR[t], "stroke-width": 30, "stroke-dasharray": len + " " + (circ - len), "stroke-dashoffset": -off, transform: "rotate(-90 " + cx + " " + cy + ")" })); off += len;
+      });
+      svg.appendChild(sv("text", { x: cx, y: cy - 2, "text-anchor": "middle", "font-size": 24, "font-weight": 800, fill: cssVar("--text") }, String(total)));
+      svg.appendChild(sv("text", { x: cx, y: cy + 16, "text-anchor": "middle", "font-size": 11, fill: cssVar("--text-muted") }, "reports"));
+      CTYPES.forEach(function (t) { lg.appendChild(h("div", { class: "hot-zone" }, h("span", { class: "dot", style: { background: CCOLOR[t] } }), h("div", { class: "info" }, h("strong", { text: CLABEL[t] }), h("small", { text: counts[t] + " report(s)" })))); });
+    },
+    zoneComplaints: function (i, comp) {
+      var box = $("zoneComplaints"); clear(box);
+      var pinned = comp.filter(function (c) { return c.lat != null && c.city === App.city.id; });
+      if (!pinned.length) { box.appendChild(h("p", { class: "muted", text: "Pin reports on the map to see which zones attract the most complaints and how that compares with AQI." })); return; }
+      var cnt = {}; pinned.forEach(function (c) { var nz = null, nd = 1e9; App.data.zones.forEach(function (z) { var d = haversineKm(c.lat, c.lon, z.lat, z.lon); if (d < nd) { nd = d; nz = z; } }); if (nz) cnt[nz.id] = (cnt[nz.id] || 0) + 1; });
+      var rows = App.data.zones.filter(function (z) { return cnt[z.id]; }).map(function (z) { return { z: z, n: cnt[z.id], a: lastFinite(z.series.aqi, i) }; }).sort(function (a, b) { return b.n - a.n; });
+      rows.forEach(function (r, k) { box.appendChild(h("div", { class: "hot-zone" }, h("div", { class: "rank", text: String(k + 1) }), h("div", { class: "info" }, h("strong", { text: r.z.name }), h("small", { text: r.n + " report(s) · AQI " + r.a + " (" + LEVELS[levelIdx(r.a)].label + ")" })), pill(String(r.a), r.a))); });
+    },
+    csv: function () {
+      var c = cur(), D = App.data, rows = [];
+      rows.push(["AirWatch report"]); rows.push(["City", App.city.name]); rows.push(["Data source", D.source]); rows.push(["Generated", new Date().toISOString()]); rows.push(["Scale", "India CPCB NAQI (instantaneous)"]); rows.push([]);
+      rows.push(["Zones (now)"]); rows.push(["Zone", "Latitude", "Longitude", "AQI", "Level", "Main pollutant", "PM2.5"]);
+      D.zones.forEach(function (z) { var a = lastFinite(z.series.aqi, c.i); rows.push([z.name, z.lat, z.lon, a, a == null ? "" : LEVELS[levelIdx(a)].label, z.series.dom[c.i] ? POLL[z.series.dom[c.i]].label : "", isNum(z.series.pm25[c.i]) ? z.series.pm25[c.i].toFixed(1) : ""]); });
+      rows.push([]); rows.push(["City hourly series"]); rows.push(["Time (ISO)", "AQI", "PM2.5", "PM10", "NO2", "O3", "SO2", "CO"]);
+      c.S.t.forEach(function (ms, k) { rows.push([new Date(ms).toISOString(), c.S.aqi[k], r1(c.S.pm25[k]), r1(c.S.pm10[k]), r1(c.S.no2[k]), r1(c.S.o3[k]), r1(c.S.so2[k]), r1(c.S.co[k])]); });
+      var comp = Complaints.all(); if (comp.length) { rows.push([]); rows.push(["Community reports"]); rows.push(["Type", "Location", "Status", "Supporters", "Latitude", "Longitude", "Time"]); comp.forEach(function (x) { rows.push([CLABEL[x.type], x.location, x.status, x.votes, x.lat, x.lon, x.time]); }); }
+      function r1(v) { return isNum(v) ? Math.round(v * 10) / 10 : ""; }
+      var text = "\uFEFF" + rows.map(function (r) { return r.map(csvCell).join(","); }).join("\r\n");
+      var url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+      var a = h("a", { href: url, download: "airwatch-" + App.city.id.replace(/[^\w-]/g, "") + "-" + new Date().toISOString().slice(0, 10) + ".csv" });
+      document.body.appendChild(a); a.click(); document.body.removeChild(a); setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      toast("📥 Report downloaded.");
+    }
+  };
+  renderers.analytics = Analytics.render;
+
+  /* ==================== ADMIN ==================== */
+  var AdminView = {
+    render: function () {
+      var root = $("adminRoot"); clear(root);
+      if (!Auth.supported()) { root.appendChild(h("div", { class: "notice err", text: "The admin area needs a secure context (HTTPS or localhost) because it uses the browser's Web Crypto API." })); return; }
+      if (!Auth.isUnlocked()) { AdminView.lockScreen(root); return; }
+      AdminView.body(root);
+    },
+    lockScreen: function (root) {
+      var first = !Auth.isSet(), err = h("div", { class: "field-error", role: "alert" });
+      var pin = h("input", { type: "password", id: "admPin", autocomplete: first ? "new-password" : "current-password", minlength: "6", maxlength: "64" });
+      var pin2 = first ? h("input", { type: "password", id: "admPin2", autocomplete: "new-password", minlength: "6", maxlength: "64" }) : null;
+      var form = h("form", { novalidate: true }, h("div", { class: "form-row" }, h("label", { for: "admPin", text: first ? "Create an admin PIN / passphrase (6+ characters)" : "Admin PIN / passphrase" }), pin),
+        first ? h("div", { class: "form-row" }, h("label", { for: "admPin2", text: "Repeat it" }), pin2) : null, err, h("button", { class: "btn-primary", type: "submit", text: first ? "Create PIN & unlock" : "Unlock" }));
+      form.addEventListener("submit", function (e) {
+        e.preventDefault(); err.textContent = "";
+        var wait = Auth.waitMs(); if (wait > 0) { err.textContent = "Too many attempts. Try again in " + Math.ceil(wait / 1000) + " s."; return; }
+        if (first) {
+          if (pin.value.length < 6) { err.textContent = "Use at least 6 characters."; return; }
+          if (pin.value !== pin2.value) { err.textContent = "The two entries do not match."; return; }
+          Auth.setPin(pin.value).then(function () { AdminView.render(); }, function (x) { err.textContent = x.message; });
+        } else Auth.verify(pin.value).then(function (ok) { if (ok) AdminView.render(); else { var w = Auth.waitMs(); err.textContent = w > 0 ? "Too many attempts. Locked for " + Math.ceil(w / 1000) + " s." : "Incorrect PIN."; pin.value = ""; } });
+      });
+      root.appendChild(h("section", { class: "card", style: { maxWidth: "460px" } }, h("h3", { text: "🔒 Admin sign-in" }), h("p", { class: "muted", style: { marginBottom: "12px" }, text: "Complaint management is locked. The PIN is stored only as a salted PBKDF2 hash in this browser and the session locks after 10 minutes of inactivity." }), form,
+        h("p", { class: "muted", style: { marginTop: "12px" }, text: "Note: this is a front-end-only demo. A browser-side lock deters casual changes but is not real access control — production use needs server-side authentication." })));
+      setTimeout(function () { pin.focus(); }, 30);
+    },
+    body: function (root) {
+      Auth.touch();
+      var all = Complaints.all(), cnt = function (s) { return all.filter(function (c) { return c.status === s; }).length; };
+      var grid = h("div", { class: "grid grid-auto", style: { marginBottom: "20px" } });
+      [[all.length, "Total"], [cnt("pending"), "Pending"], [cnt("progress"), "In progress"], [cnt("resolved"), "Resolved"]].forEach(function (x) { grid.appendChild(h("div", { class: "card stat-card" }, h("div", { class: "big", text: String(x[0]) }), h("div", { class: "cap", text: x[1] }))); });
+      root.appendChild(h("div", { style: { display: "flex", justifyContent: "flex-end", gap: "8px", marginBottom: "10px" } }, h("button", { class: "btn-secondary", type: "button", text: "🔒 Lock now", onclick: function () { Auth.lock(); AdminView.render(); } })));
+      root.appendChild(grid);
+      root.appendChild(h("h2", { class: "section-title", text: "📋 Manage complaints" }));
+      var cbox = h("section", { class: "card" });
+      if (!all.length) cbox.appendChild(h("p", { class: "muted", text: "No complaints yet." }));
+      all.forEach(function (c) {
+        function sb(label, st) { return h("button", { class: "btn-secondary btn-small", type: "button", text: label, disabled: c.status === st, onclick: function () { if (Complaints.setStatus(c.id, st)) { invalidateOthers(); AdminView.render(); } else { toast("Session expired — sign in again.", true); AdminView.render(); } } }); }
+        var del = h("button", { class: "btn-secondary btn-small btn-danger", type: "button", text: "Delete", onclick: function () { if (confirm("Delete this report permanently?") && Complaints.remove(c.id)) { invalidateOthers(); AdminView.render(); } } });
+        cbox.appendChild(h("div", { class: "complaint-item" }, h("div", { class: "complaint-icon", "aria-hidden": "true", text: CICON[c.type] }), h("div", { class: "complaint-body" }, h("strong", { text: CLABEL[c.type] }), h("p", { text: "By " + c.name + " — " + c.location + (c.description ? " (" + c.description + ")" : "") }),
+          h("div", { class: "complaint-meta" }, h("span", { class: "status-badge status-" + c.status, text: c.status }), h("span", { class: "complaint-time", text: new Date(c.time).toLocaleString() + " · " + c.votes + " supporter(s)" }), sb("Pending", "pending"), sb("In progress", "progress"), sb("Resolved", "resolved"), del))));
+      });
+      root.appendChild(cbox);
+      root.appendChild(h("h2", { class: "section-title", text: "📡 Monitoring cells" }));
+      var sbx = h("section", { class: "card" });
+      if (App.data) { var i = cur().i; App.data.zones.forEach(function (z) { var a = lastFinite(z.series.aqi, i); sbx.appendChild(h("div", { class: "hot-zone" }, h("div", { class: "info" }, h("strong", { text: z.name }), h("small", { text: z.lat + ", " + z.lon + " · " + (App.data.source === "live" ? "live model" : "simulated") })), a == null ? null : pill(String(a), a))); }); }
+      root.appendChild(sbx);
+      root.appendChild(h("h2", { class: "section-title", text: "📣 City-wide advisory banner" }));
+      var adv = Store.get("advisory", "", function (v) { return typeof v === "string"; });
+      var ta = h("textarea", { id: "advText", maxlength: "200", "aria-label": "Advisory text" }); ta.value = adv;
+      root.appendChild(h("section", { class: "card" }, h("div", { class: "form-row" }, h("label", { for: "advText", text: "Shown at the top of every page (plain text, max 200 characters)" }), ta),
+        h("div", { style: { display: "flex", gap: "8px", flexWrap: "wrap" } }, h("button", { class: "btn-primary", type: "button", text: "Publish", onclick: function () { Store.set("advisory", sanitizeText(ta.value, 200)); Advisory.render(); toast("Advisory updated."); } }), h("button", { class: "btn-secondary", type: "button", text: "Clear", onclick: function () { Store.del("advisory"); ta.value = ""; Advisory.render(); } }))));
+      root.appendChild(h("h2", { class: "section-title", text: "⚙️ Security" }));
+      var cur1 = h("input", { type: "password", id: "pinCur", autocomplete: "current-password", maxlength: "64" }), nw = h("input", { type: "password", id: "pinNew", autocomplete: "new-password", maxlength: "64" }), perr = h("div", { class: "field-error", role: "alert" });
+      var pf = h("form", { novalidate: true }, h("div", { class: "row-2" }, h("div", { class: "form-row" }, h("label", { for: "pinCur", text: "Current PIN" }), cur1), h("div", { class: "form-row" }, h("label", { for: "pinNew", text: "New PIN (6+ characters)" }), nw)), perr, h("button", { class: "btn-secondary", type: "submit", text: "Change PIN" }));
+      pf.addEventListener("submit", function (e) { e.preventDefault(); perr.textContent = ""; Auth.verify(cur1.value).then(function (ok) { if (!ok) { perr.textContent = "Current PIN is incorrect."; return; } return Auth.setPin(nw.value).then(function () { toast("PIN changed."); cur1.value = ""; nw.value = ""; }, function (x) { perr.textContent = x.message; }); }); });
+      var danger = h("button", { class: "btn-secondary btn-danger", type: "button", text: "Delete all complaints", style: { marginTop: "12px" }, onclick: function () { if (confirm("Delete ALL complaints? This cannot be undone.") && Complaints.clearAll()) { invalidateOthers(); AdminView.render(); } } });
+      root.appendChild(h("section", { class: "card" }, pf, danger));
+    }
+  };
+  renderers.admin = AdminView.render;
+
+  var Advisory = {
+    render: function () {
+      var t = Store.get("advisory", "", function (v) { return typeof v === "string"; }), b = $("advisoryBanner");
+      b.hidden = !t; b.textContent = t ? "📣 " + sanitizeText(t, 200) : "";
+    }
+  };
+
+  /* ==================== CITY SWITCHING / SEARCH ==================== */
+  function fillSelect(extra) {
+    var sel = $("locationSelect"); clear(sel);
+    CITIES.forEach(function (c) { sel.appendChild(h("option", { value: c.id, text: c.name })); });
+    if (extra) sel.appendChild(h("option", { value: "custom", text: "★ " + extra.name }));
+    sel.value = App.city.id;
+  }
+  function switchCity(city) {
+    MapView.reset(); Picker.clear();
+    if (city.id !== "custom") Store.set("city", city.id);
+    fillSelect(city.id === "custom" ? city : null); $("locationSelect").value = city.id;
+    return loadCity(city, false).then(function () { toast("Now showing " + city.name); });
+  }
+  function searchCity(q) {
+    q = sanitizeText(q, 60);
+    if (!/^[\p{L}\p{N} .,'’\-]{2,60}$/u.test(q)) { toast("Enter a valid city name (letters, numbers, spaces).", true); return; }
+    toast("Searching “" + q + "”…");
+    Geo.lookup(q).then(function (r) {
+      var id = "custom", boundary = r.geometry ? { geometry: r.geometry, bbox: geomBbox(r.geometry), approx: false } : Geo.fallback(r.lat, r.lon);
+      Store.set("bnd:custom", { q: q, geometry: boundary.geometry, approx: boundary.approx });
+      Store.set("custom", { q: q, name: r.name, lat: r.lat, lon: r.lon });
+      switchCity({ id: id, name: r.name, q: q, lat: r.lat, lon: r.lon, sim: 30, boundary: boundary });
+    }, function () { toast("Could not find “" + q + "”. Try “City, Country”.", true); });
+  }
+
+  /* ==================== SHARE ==================== */
+  function share() {
+    var c = cur(); if (!c || c.aqi == null) return;
+    var text = "Air quality in " + App.city.name + ": AQI " + c.aqi + " (" + LEVELS[levelIdx(c.aqi)].label + ") — via AirWatch";
+    if (navigator.share) { navigator.share({ title: "AirWatch", text: text }).catch(function () {}); }
+    else if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).then(function () { toast("Copied to clipboard."); }, function () { toast(text); }); }
+    else toast(text);
+  }
+
+  /* ==================== INIT ==================== */
+  function init() {
+    $("year").textContent = String(new Date().getFullYear());
+    Theme.init(); initTabs();
+    ForecastChart.init(); Alerts.init(); MapView.init(); Tools.init(); Picker.init(); Advisory.render();
+    $("complaintForm").addEventListener("submit", ComplaintsView.submit);
+    $("cSort").addEventListener("change", ComplaintsView.render); $("cFilter").addEventListener("change", ComplaintsView.render);
+    $("downloadReport").addEventListener("click", function () { if (App.data) Analytics.csv(); });
+    $("printReport").addEventListener("click", function () { window.print(); });
+    $("refreshBtn").addEventListener("click", function () { delete Air.memo[App.city.id]; loadCity(App.city, true).then(function () { toast("Updated."); }); });
+    $("shareBtn").addEventListener("click", share);
+    $("citySearch").addEventListener("submit", function (e) { e.preventDefault(); searchCity($("cityQuery").value); });
+    var sel = $("locationSelect");
+    sel.addEventListener("change", function () {
+      if (sel.value === "custom") { var cu = Store.get("custom", null, function (v) { return v && typeof v.q === "string"; }); if (cu) searchCity(cu.q); return; }
+      var f = CITIES.filter(function (c) { return c.id === sel.value; })[0]; if (f) switchCity(f);
+    });
+    var savedId = Store.get("city", "mumbai", function (v) { return typeof v === "string"; });
+    var start = CITIES.filter(function (c) { return c.id === savedId; })[0] || CITIES[0];
+    App.city = start; fillSelect(null);
+    var hash = (location.hash || "").slice(1); showTab(TABS.indexOf(hash) >= 0 ? hash : "dashboard");
+    loadCity(start, false);
+    setInterval(function () { if (!document.hidden && Date.now() - App.lastLoad > REFRESH_MS) loadCity(App.city, true); }, 60000);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden && App.lastLoad && Date.now() - App.lastLoad > REFRESH_MS) loadCity(App.city, true); });
+    setInterval(function () { if (!Auth.isUnlocked() && App.tab === "admin" && $("adminRoot").querySelector(".btn-danger")) AdminView.render(); }, 30000);
+  }
+
+  window.AirWatchCore = Object.freeze({ computeAqi: computeAqi, subIndex: subIndex, fingerprint: fingerprint, projectScenario: projectScenario, rankWindows: rankWindows, sanitizeGeometry: sanitizeGeometry, inGeom: inGeom, buildZones: buildZones, csvCell: csvCell, sanitizeText: sanitizeText, personalLimit: personalLimit, levelIdx: levelIdx, cigsPerHour: cigsPerHour, ellipseGeometry: ellipseGeometry, geomBbox: geomBbox });
+
+  /* education content generated from LEVELS */
+  (function () {
+    var sc = $("eduScale"), lv = $("eduLevels");
+    var emoji = ["🟢", "🟡", "🟠", "🔴", "🟣", "🟤"];
+    LEVELS.forEach(function (L, n) {
+      var d = h("div", { text: "" }); d.style.background = "var(--" + L.key + ")"; d.appendChild(h("div", { class: "lbl", text: L.label })); d.appendChild(h("div", { class: "rng", text: L.range })); sc.appendChild(d);
+      lv.appendChild(h("div", { class: "edu-item" }, h("h3", { text: emoji[n] + " " + L.label + " (" + L.range + ")" }), h("p", { text: L.advice })));
+    });
+  })();
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true }); else init();
+})();
+</script>
+</body>
+</html>
